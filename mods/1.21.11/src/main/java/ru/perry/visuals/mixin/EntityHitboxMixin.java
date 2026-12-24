@@ -10,7 +10,7 @@ import ru.perry.visuals.PerryVisualsClient;
 
 @Mixin(Entity.class)
 public abstract class EntityHitboxMixin {
-    @Inject(method = "getBoundingBox", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getBoundingBox", at = @At("RETURN"), cancellable = true, remap = false)
     private void perry$scaleEntityHitbox(CallbackInfoReturnable<Box> cir) {
         if (PerryVisualsClient.settings == null || !PerryVisualsClient.settings.customHitboxes) return;
         float scale = Math.max(1.0F, Math.min(2.5F, PerryVisualsClient.settings.hitboxScale));

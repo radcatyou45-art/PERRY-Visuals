@@ -20,3 +20,10 @@ This patch addresses the reported dependency and Java compilation errors.
 
 ## Validation status
 JSON/YAML/Gradle text and Java source consistency checks are performed when creating this archive. A full Gradle dependency resolution and Java compile cannot be executed in this environment because Gradle is not installed and outbound network access is unavailable. GitHub Actions remains the authoritative full-build check.
+
+
+## Follow-up fixes: 1.16.5 and 1.21.11
+
+- 1.16.5: confirmed the client entrypoint uses the Yarn 1.16.5 `net.minecraft.client.options.KeyBinding` import (exactly once). The import was already present in the previous archive; it is retained explicitly in this revision.
+- 1.21.11: added `remap = false` to all four `@Inject` declarations across `HeldItemRendererMixin`, `GameRendererAspectMixin`, and `EntityHitboxMixin`. This prevents the Mixin annotation processor from requesting unavailable obfuscation mappings for the named Yarn targets. The 1.21.11 method signatures/imports are kept version-specific rather than copying the 1.21.4 renderer signature, which uses a different render-queue API.
+- Static source checks were run after editing. A full Gradle compile was not run in this environment, so CI/Gradle remains the definitive compilation check.

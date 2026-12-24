@@ -104,3 +104,7 @@ All three settings are read from `%USERPROFILE%\.perryvisuals\perry_config.json`
 - All three Gradle projects explicitly include the Fabric Maven repository.
 
 See [BUILD-FIXES.md](BUILD-FIXES.md) for the patch summary. Full Gradle compilation must still be confirmed by GitHub Actions; this environment has no Gradle executable and cannot reach external Maven repositories.
+
+
+### Latest build follow-up
+The 1.16.5 client entrypoint includes the Yarn `KeyBinding` import from `net.minecraft.client.options`. The 1.21.11 Mixin injections use `remap = false` for their Yarn-named targets to avoid missing obfuscation-mapping diagnostics from the annotation processor. See `BUILD-FIXES.md`.
