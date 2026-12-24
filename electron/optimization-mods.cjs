@@ -5,7 +5,6 @@ const crypto = require('node:crypto');
 const API = 'https://api.modrinth.com/v2';
 const USER_AGENT = 'PERRY-Visuals/1.2.0 (Minecraft launcher)';
 const OPTIMIZATION_MODS = [
-  { slug: 'sodium', label: 'Sodium' },
   { slug: 'lithium', label: 'Lithium' },
   { slug: 'ferrite-core', label: 'FerriteCore' },
   { slug: 'entityculling', label: 'Entity Culling' }

@@ -131,3 +131,31 @@ button{font:inherit;color:inherit;cursor:pointer}
 .java-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .java-setting > small { display: block; color: #858995; margin-top: 10px; line-height: 1.5; }
 .java-actions button:disabled { opacity: .55; cursor: wait; }
+
+/* PERRY Visuals 1.3 — refined motion and transparent crown mark */
+.crown-mark { display:flex; align-items:center; justify-content:center; background:transparent; box-shadow:none; }
+.crown-mark img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 0 9px rgba(255,190,35,.28)); }
+.crown-mark.crown-small img { width:100%; height:100%; }
+.emblem-ring { display:flex; align-items:center; justify-content:center; }
+.emblem-ring img { width:78%; height:78%; object-fit:contain; filter:drop-shadow(0 0 26px rgba(255,181,0,.42)); animation:perry-float 5s ease-in-out infinite; }
+.promo-crown { display:flex; align-items:center; justify-content:center; }
+.promo-crown img { width:44px; height:44px; object-fit:contain; filter:drop-shadow(0 0 12px rgba(255,190,35,.55)); }
+
+:root { --perry-ease:cubic-bezier(.22,1,.36,1); }
+.nav-item,.pack-card,.workspace-card,.panel,.hero-button,.play-button,.outline-button,.text-link,.icon-button,.more-button,.add-pack,.select-box,.update-restart { transition: transform .28s var(--perry-ease), border-color .28s ease, background .28s ease, box-shadow .32s ease, color .2s ease, opacity .28s ease; }
+.nav-item:hover { transform:translateX(3px); }
+.nav-item.active { box-shadow:inset 3px 0 #ffca28,0 0 22px rgba(255,202,40,.055); }
+.pack-card:hover,.workspace-card:hover { transform:translateY(-3px); border-color:rgba(255,202,40,.3); box-shadow:0 16px 38px rgba(0,0,0,.22),0 0 24px rgba(255,202,40,.045); }
+button:not(:disabled):hover { filter:brightness(1.06); }
+.hero-button:hover,.play-button:hover { box-shadow:0 0 25px rgba(255,202,40,.3),0 9px 24px rgba(0,0,0,.24); transform:translateY(-2px); }
+.play-button:active,.hero-button:active { transform:translateY(0) scale(.985); }
+.main-area > :not(.topbar) { animation:perry-page-in .42s var(--perry-ease) both; }
+.pack-card,.workspace-card,.mini-panel { animation:perry-card-in .55s var(--perry-ease) both; }
+.pack-card:nth-child(2),.workspace-card:nth-child(2) { animation-delay:.045s; }
+.pack-card:nth-child(3) { animation-delay:.09s; }
+.pack-card:nth-child(4) { animation-delay:.13s; }
+.progress-track>div,.update-progress>div { transition:width .38s var(--perry-ease); }
+@keyframes perry-page-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes perry-card-in { from { opacity:0; transform:translateY(12px) scale(.992); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes perry-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-7px); } }
+@media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; } }

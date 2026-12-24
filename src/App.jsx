@@ -25,7 +25,7 @@ const packs = [
 ];
 
 function CrownMark({ small = false }) {
-  return <div className={`crown-mark ${small ? "crown-small" : ""}`}><Crown size={small ? 18 : 23} strokeWidth={2.5} /></div>;
+  return <div className={`crown-mark ${small ? "crown-small" : ""}`}><img src="/perry-logo.png" alt="PERRY Visuals" /></div>;
 }
 
 function Sidebar({ active, onChange }) {
@@ -64,7 +64,7 @@ function Sidebar({ active, onChange }) {
 function Header({ active }) {
   return <div className="topbar">
     <div className="breadcrumbs"><span> PERRY VISUALS </span><ChevronRight size={14} /><b>{active}</b></div>
-    <div className="top-actions"><div className="build-chip"><span className="online-dot" /> CLIENT BUILD 01</div><button className="icon-button" aria-label="Уведомления"><Bell size={17} /></button><div className="top-avatar">S</div></div>
+    <div className="top-actions"><div className="build-chip"><span className="online-dot" /> CLIENT BUILD 02</div><button className="icon-button" aria-label="Уведомления"><Bell size={17} /></button><div className="top-avatar">S</div></div>
   </div>;
 }
 
@@ -82,7 +82,7 @@ function Dashboard({ onNavigate, selectedVersion, setSelectedVersion, onPlay, pl
         <p>Твой Minecraft. Твои правила визуала.<br />Всё необходимое — в одном клиенте.</p>
         <button className="hero-button" onClick={() => onNavigate("Сборки")}>Изучить сборки <ArrowUpRight size={17} /></button>
       </div>
-      <div className="hero-emblem"><div className="emblem-ring"><Crown size={92} strokeWidth={1.1} /></div><div className="emblem-caption">PERRY <b>VISUALS</b></div></div>
+      <div className="hero-emblem"><div className="emblem-ring"><img src="/perry-logo.png" alt="PERRY Visuals" /></div><div className="emblem-caption">PERRY <b>VISUALS</b></div></div>
       <div className="hero-bottom-label">DESIGNED FOR MINECRAFT JAVA EDITION</div>
     </section>
 
@@ -139,7 +139,7 @@ function RightPanel({ onNavigate, account }) {
       <div className="server-card"><div className="server-mark muted-mark">M</div><div className="server-info"><b>Minecraft Server</b><span>Не подключён</span></div><div className="server-online offline">—</div></div>
       <button className="add-server" onClick={() => onNavigate("Версии")}><Plus size={14} /> Управление версиями</button>
     </div>
-    <div className="promo-card"><div className="promo-topline">PERRY VISUALS <span>✦</span></div><div className="promo-crown"><Crown size={36} /></div><h3>Твой стиль.<br /><span>Твой визуал.</span></h3><p>Настрой игру так, как нравится именно тебе.</p><button onClick={() => onNavigate("Visuals")}>Настроить Visuals <ChevronRight size={15} /></button><div className="promo-decoration">PV</div></div>
+    <div className="promo-card"><div className="promo-topline">PERRY VISUALS <span>✦</span></div><div className="promo-crown"><img src="/perry-logo.png" alt="PERRY Visuals" /></div><h3>Твой стиль.<br /><span>Твой визуал.</span></h3><p>Настрой игру так, как нравится именно тебе.</p><button onClick={() => onNavigate("Visuals")}>Настроить Visuals <ChevronRight size={15} /></button><div className="promo-decoration">PV</div></div>
     <div className="right-footer"><span><Wifi size={13} /> Подключение активно</span><span>Windows Desktop</span></div>
   </aside>;
 }

@@ -124,7 +124,7 @@ The 1.16.5 client entrypoint includes the Yarn `KeyBinding` import from `net.min
 
 ## Автоматическая FPS-оптимизация (Stage 2)
 
-При запуске каждой из поддерживаемых Fabric-версий лаунчер запрашивает Modrinth API и подбирает последние стабильные релизы Sodium, Lithium, FerriteCore и Entity Culling строго под выбранную версию Minecraft и Fabric. JAR-файлы проверяются по SHA-512 (или SHA-1, если SHA-512 отсутствует) до установки. Обязательные зависимости, указанные в метаданных Modrinth, также устанавливаются автоматически.
+При запуске каждой из поддерживаемых Fabric-версий лаунчер запрашивает Modrinth API и подбирает последние стабильные релизы Lithium, FerriteCore и Entity Culling строго под выбранную версию Minecraft и Fabric. JAR-файлы проверяются по SHA-512 (или SHA-1, если SHA-512 отсутствует) до установки. Обязательные зависимости, указанные в метаданных Modrinth, также устанавливаются автоматически.
 
 Управляемые файлы отмечаются в `mods/.perry-optimization-mods.json`. При следующем обновлении оптимизатора удаляются только устаревшие файлы из этого манифеста; вручную добавленные моды не затрагиваются. Если для выбранной версии Modrinth не публикует стабильный совместимый релиз одного из обязательных оптимизационных модов, запуск останавливается с понятной ошибкой вместо установки несовместимого JAR.
 
@@ -142,3 +142,7 @@ The 1.16.5 client entrypoint includes the Yarn `KeyBinding` import from `net.min
 При старте установленный лаунчер проверяет GitHub Releases, загружает обновление в фоне,
 показывает статус и предлагает перезапуск после завершения загрузки. В режиме разработки
 (`npm run dev`) проверка отключена — это штатное поведение `electron-updater`.
+
+## Global visual refresh
+
+See [GLOBAL-REFRESH-STATUS.md](GLOBAL-REFRESH-STATUS.md) for the included launcher/logo changes and the gameplay systems that still require implementation and cross-version validation. Sodium is no longer installed automatically; the classic vanilla video settings screen is therefore not replaced by Sodium's menu.
