@@ -108,3 +108,24 @@ See [BUILD-FIXES.md](BUILD-FIXES.md) for the patch summary. Full Gradle compilat
 
 ### Latest build follow-up
 The 1.16.5 client entrypoint includes the Yarn `KeyBinding` import from `net.minecraft.client.options`. The 1.21.11 Mixin injections use `remap = false` for their Yarn-named targets to avoid missing obfuscation-mapping diagnostics from the annotation processor. See `BUILD-FIXES.md`.
+
+
+## Этап 1 — рабочие функции лаунчера
+
+- Offline-аккаунты хранятся в JSON в каталоге `app.getPath('userData')` (`perry-data.json`).
+- Настройки RAM (2–16 ГБ) и каталога игры сохраняются в том же JSON.
+- Игровые каталоги разделены по версиям: `<папка игры>/<версия>/mods` и `resourcepacks`.
+- В разделе «Сборки» можно перетаскивать `.jar` в Mods и `.zip` в Resourcepacks.
+- Приложение использует `build/icon.svg`, `build/icon.png` и `build/icon.ico`.
+
+### Важно перед локальным запуском
+
+Для синхронизации официального JAR PERRY Visuals укажите владельца репозитория в `electron/update-config.cjs`. GitHub Actions при релизной сборке подставляет `owner/repo` автоматически из `github.repository`. Сам workflow и матрица компиляции Fabric-модов сохранены.
+
+## Автоматическая FPS-оптимизация (Stage 2)
+
+При запуске каждой из поддерживаемых Fabric-версий лаунчер запрашивает Modrinth API и подбирает последние стабильные релизы Sodium, Lithium, FerriteCore и Entity Culling строго под выбранную версию Minecraft и Fabric. JAR-файлы проверяются по SHA-512 (или SHA-1, если SHA-512 отсутствует) до установки. Обязательные зависимости, указанные в метаданных Modrinth, также устанавливаются автоматически.
+
+Управляемые файлы отмечаются в `mods/.perry-optimization-mods.json`. При следующем обновлении оптимизатора удаляются только устаревшие файлы из этого манифеста; вручную добавленные моды не затрагиваются. Если для выбранной версии Modrinth не публикует стабильный совместимый релиз одного из обязательных оптимизационных модов, запуск останавливается с понятной ошибкой вместо установки несовместимого JAR.
+
+Для запуска добавлены JVM-аргументы G1GC: `UseG1GC`, `MaxGCPauseMillis=50`, `ParallelRefProcEnabled`, `DisableExplicitGC`, `G1ReservePercent=20`, `InitiatingHeapOccupancyPercent=15`, `G1HeapRegionSize=8M` и `UseStringDeduplication`. Это настройки сборщика мусора, а не гарантия фиксированного FPS: итог зависит от компьютера, драйверов, настроек графики и конкретного мира.

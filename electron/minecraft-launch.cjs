@@ -4,6 +4,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { Client, Authenticator } = require('minecraft-launcher-core');
 const { syncModForVersion } = require('./mod-sync.cjs');
+const { prepareOptimizationMods } = require('./optimization-mods.cjs');
 
 const SUPPORTED = new Set(['1.16.5', '1.21.4', '1.21.11']);
 const FABRIC_META = 'https://meta.fabricmc.net';
@@ -71,31 +72,38 @@ async function ensureFabric(root, mcVersion, javaPath) {
   return { profileId, loaderVersion };
 }
 
-async function launchMinecraft({ version, username = 'Player', javaPath = 'java', memory = 4096 }) {
+async function launchMinecraft({ version, username = 'Player', javaPath = 'java', memory = 4096, gameDirectory = '', onProgress = () => {} }) {
   if (!SUPPORTED.has(version)) throw new Error(`Minecraft ${version} не поддерживается.`);
   const safeUsername = String(username).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'Player';
   const home = os.homedir();
   const base = path.join(home, '.perryvisuals');
-  const gameRoot = path.join(base, 'game', version);
+  const gameRoot = gameDirectory ? path.join(gameDirectory, version) : path.join(base, 'game', version);
   const selectedJavaPath = resolveJavaPath(version, javaPath);
   await fs.promises.mkdir(gameRoot, { recursive: true });
 
   // Sync and verify the published JAR before touching the game's mods directory.
+  onProgress({ stage: 'mod', percent: 5, message: 'Проверяем мод PERRY Visuals…' });
   const synced = await syncModForVersion(version, home);
+  onProgress({ stage: 'fabric', percent: 25, message: 'Проверяем Fabric…' });
   if (!synced.filePath || !fs.existsSync(synced.filePath)) {
     throw new Error(`Для Minecraft ${version} нет опубликованного мода PERRY Visuals. Игра не запущена.`);
   }
 
   const fabric = await ensureFabric(gameRoot, version, selectedJavaPath);
+  onProgress({ stage: 'files', percent: 65, message: 'Подготавливаем игровые файлы…' });
   const modsDir = path.join(gameRoot, 'mods');
   await fs.promises.mkdir(modsDir, { recursive: true });
   const installedJar = path.join(modsDir, path.basename(synced.filePath));
   await fs.promises.copyFile(synced.filePath, installedJar);
 
+  // Install verified, version-matched optimization mods from Modrinth.
+  const optimized = await prepareOptimizationMods(version, modsDir, onProgress);
+  console.log(`[PERRY FPS] Installed ${optimized.count} optimization/dependency mods for ${version}.`);
+
   const launcher = new Client();
   launcher.on('debug', message => console.log('[Minecraft]', message));
   launcher.on('data', message => console.log('[Minecraft]', message));
-  launcher.on('progress', progress => console.log('[Minecraft progress]', progress));
+  launcher.on('progress', progress => { console.log('[Minecraft progress]', progress); const total=Number(progress?.total)||0; const current=Number(progress?.loaded)||0; const percent=total>0?Math.min(98,86+Math.round(current/total*12)):88; onProgress({stage:'download',percent,message:progress?.type||'Загрузка файлов Minecraft…'}); });
   const authorization = await Authenticator.getAuth(safeUsername);
   const options = {
     authorization,
@@ -103,10 +111,21 @@ async function launchMinecraft({ version, username = 'Player', javaPath = 'java'
     javaPath: selectedJavaPath,
     version: { number: fabric.profileId, type: 'release' },
     memory: { max: `${Math.max(2048, Math.min(Number(memory) || 4096, 16384))}M`, min: '1G' },
-    customArgs: []
+    customArgs: [
+      '-XX:+UseG1GC',
+      '-XX:MaxGCPauseMillis=50',
+      '-XX:+ParallelRefProcEnabled',
+      '-XX:+DisableExplicitGC',
+      '-XX:G1ReservePercent=20',
+      '-XX:InitiatingHeapOccupancyPercent=15',
+      '-XX:G1HeapRegionSize=8M',
+      '-XX:+UseStringDeduplication'
+    ]
   };
 
+  onProgress({ stage: 'launch', percent: 85, message: 'Запускаем Minecraft…' });
   const child = await launcher.launch(options);
+  onProgress({ stage: 'done', percent: 100, message: 'Minecraft запущен.' });
   if (!child || typeof child.once !== 'function') {
     throw new Error('minecraft-launcher-core не вернул процесс Minecraft. Проверьте установленную Java.');
   }
@@ -115,7 +134,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = 'java'
   return {
     status: 'launched', version, username: safeUsername, loader: 'Fabric',
     loaderVersion: fabric.loaderVersion, modVersion: synced.modVersion,
-    gameRoot, message: `Minecraft ${version} запущен через Fabric.`
+    gameRoot, optimizationMods: optimized.installed, message: `Minecraft ${version} запущен через Fabric с FPS-оптимизациями.`
   };
 }
 

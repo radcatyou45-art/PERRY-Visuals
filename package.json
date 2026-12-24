@@ -1,6 +1,6 @@
 {
   "name": "perry-visuals",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "PERRY Visuals Minecraft launcher UI",
   "main": "electron/main.cjs",
@@ -59,7 +59,8 @@
           ]
         }
       ],
-      "artifactName": "PERRY-Visuals-Setup.exe"
+      "artifactName": "PERRY-Visuals-Setup.exe",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -75,6 +76,12 @@
         "repo": "PERRY-Visuals",
         "releaseType": "release"
       }
-    ]
+    ],
+    "mac": {
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "icon": "build/icon.png"
+    }
   }
 }

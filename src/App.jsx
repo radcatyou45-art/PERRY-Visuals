@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Home, Layers3, Package, UserRound, Eye, Activity, Wrench, Settings,
   Crown, Play, ChevronDown, ChevronRight, Plus, Clock3, Newspaper,
@@ -125,78 +125,59 @@ function Dashboard({ onNavigate, selectedVersion, setSelectedVersion, onPlay, pl
   </div>;
 }
 
-function RightPanel({ onNavigate }) {
+function RightPanel({ onNavigate, account }) {
   return <aside className="right-panel">
     <div className="profile-card panel">
-      <div className="right-title"><span>ПРОФИЛЬ</span><button className="dots">···</button></div>
-      <div className="profile-main"><div className="skin-avatar"><div className="skin-head" /><div className="skin-body" /></div><div><b>suvik</b><span className="account-type">Локальный профиль</span></div><button className="edit-profile" onClick={() => onNavigate("Аккаунт")}><ChevronRight size={16} /></button></div>
-      <div className="account-switch"><button className="selected">Offline</button><button onClick={() => onNavigate("Аккаунт")}>Лицензия</button></div>
-      <div className="profile-divider" />
-      <div className="ready-line"><span className="ready-icon"><ShieldCheck size={16} /></span><div><b>Готов к игре</b><small>Все системы работают</small></div><span className="online-dot" /></div>
+      <div className="right-title"><span>ПРОФИЛЬ</span><button className="dots" onClick={()=>onNavigate("Аккаунт")}>···</button></div>
+      <div className="profile-main"><div className="skin-avatar"><div className="skin-head" /><div className="skin-body" /></div><div><b>{account?.username || "Нет аккаунта"}</b><span className="account-type">Offline · локальный профиль</span></div><button className="edit-profile" onClick={() => onNavigate("Аккаунт")}><ChevronRight size={16} /></button></div>
+      <div className="account-switch"><button className="selected">Offline</button><button onClick={() => onNavigate("Аккаунт")}>Управление</button></div>
+      <div className="profile-divider" /><div className="ready-line"><span className="ready-icon"><ShieldCheck size={16} /></span><div><b>{account ? "Готов к игре" : "Добавь аккаунт"}</b><small>{account ? "Offline-профиль выбран" : "Нужен игровой ник"}</small></div><span className="online-dot" /></div>
     </div>
-
     <div className="servers-section">
       <div className="right-section-title"><b>ПОСЛЕДНИЕ СЕРВЕРЫ</b><button className="dots">···</button></div>
       <div className="server-card"><div className="server-mark">P</div><div className="server-info"><b>PERRY SMP</b><span>perrysmp.ru-mc.ru</span></div><div className="server-online"><span className="online-dot" /> —</div></div>
       <div className="server-card"><div className="server-mark muted-mark">M</div><div className="server-info"><b>Minecraft Server</b><span>Не подключён</span></div><div className="server-online offline">—</div></div>
-      <button className="add-server" onClick={() => onNavigate("Версии")}><Plus size={14} /> Добавить сервер</button>
+      <button className="add-server" onClick={() => onNavigate("Версии")}><Plus size={14} /> Управление версиями</button>
     </div>
-
-    <div className="promo-card">
-      <div className="promo-topline">PERRY VISUALS <span>✦</span></div>
-      <div className="promo-crown"><Crown size={36} /></div>
-      <h3>Твой стиль.<br /><span>Твой визуал.</span></h3>
-      <p>Настрой игру так, как нравится именно тебе.</p>
-      <button onClick={() => onNavigate("Visuals")}>Настроить Visuals <ChevronRight size={15} /></button>
-      <div className="promo-decoration">PV</div>
-    </div>
+    <div className="promo-card"><div className="promo-topline">PERRY VISUALS <span>✦</span></div><div className="promo-crown"><Crown size={36} /></div><h3>Твой стиль.<br /><span>Твой визуал.</span></h3><p>Настрой игру так, как нравится именно тебе.</p><button onClick={() => onNavigate("Visuals")}>Настроить Visuals <ChevronRight size={15} /></button><div className="promo-decoration">PV</div></div>
     <div className="right-footer"><span><Wifi size={13} /> Подключение активно</span><span>Windows Desktop</span></div>
   </aside>;
 }
 
-function SecondaryPage({ active }) {
-  const descriptions = {
-    "Версии": "Управляй установленными версиями Minecraft и загрузчиками.",
-    "Сборки": "Твои игровые профили и установленные сборки клиента.",
-    "Аккаунт": "Настрой профиль и способ авторизации Minecraft.",
-    "Visuals": "Визуальные функции клиента PERRY Visuals.",
-    "HUD": "Настрой элементы интерфейса прямо в игре.",
-    "Utilities": "Дополнительные инструменты и удобные функции.",
-    "Настройки": "Параметры приложения PERRY Visuals."
-  };
-  return <div className="secondary-page panel"><div className="section-kicker">PERRY VISUALS / WORKSPACE</div><h1>{active}</h1><p>{descriptions[active] || "Раздел PERRY Visuals."}</p><div className="coming-card"><div className="coming-icon"><Settings size={22} /></div><div><b>Этот раздел будет настроен на следующем этапе</b><span>Сейчас мы завершаем основу интерфейса и главного экрана.</span></div></div></div>;
+function SecondaryPage({ active, selectedVersion, setSelectedVersion, accounts, setAccounts, settings, setSettings }) {
+ const [nick,setNick]=useState(""); const [notice,setNotice]=useState(""); const [files,setFiles]=useState([]);
+ const desktop=window.perryDesktop;
+ const selected=accounts.accounts?.find(a=>a.id===accounts.selectedAccountId);
+ const refreshFiles=async()=>{if(desktop?.listFiles){try{setFiles(await desktop.listFiles(selectedVersion,'mods'));}catch{setFiles([]);}}};
+ useEffect(()=>{if(active==="Сборки")refreshFiles();},[active,selectedVersion]);
+ const add=async()=>{try{const d=await desktop.addAccount(nick);setAccounts(d);setNick("");setNotice("Аккаунт добавлен.");}catch(e){setNotice(e.message);}};
+ const select=async id=>{try{setAccounts(await desktop.selectAccount(id));setNotice("Аккаунт выбран.");}catch(e){setNotice(e.message);}};
+ const remove=async id=>{if(!confirm("Удалить этот Offline-аккаунт?"))return;setAccounts(await desktop.deleteAccount(id));setNotice("Аккаунт удалён.");};
+ const chooseDir=async()=>{const dir=await desktop?.chooseGameDirectory();if(dir){const next={...settings,gameDirectory:dir};setSettings(await desktop.saveSettings(next));}};
+ const importDropped=async(e,kind)=>{e.preventDefault();const paths=[...e.dataTransfer.files].map(f=>f.path).filter(Boolean);try{const r=await desktop.importFiles(selectedVersion,kind,paths);setNotice(`Добавлено файлов: ${r.added.length}`);refreshFiles();}catch(err){setNotice(err.message);}};
+ const open=async kind=>{try{await desktop.openGameFolder(selectedVersion,kind);}catch(e){setNotice(e.message);}};
+ const desc={"Версии":"Управление поддерживаемыми версиями Minecraft и их игровыми папками.","Сборки":"Моды и ресурспаки отдельно для каждой версии Minecraft.","Аккаунт":"Создавай и переключай локальные Offline-профили.","Настройки":"Параметры запуска и расположение игровых файлов."};
+ return <div className="secondary-page panel"><div className="section-kicker">PERRY VISUALS / WORKSPACE</div><h1>{active}</h1><p>{desc[active]||"Раздел PERRY Visuals."}</p>
+ {active==="Аккаунт"&&<div className="workspace-grid"><section className="workspace-card"><h3>Добавить Offline-аккаунт</h3><p>Введи игровой ник (3–16 символов, латиница, цифры и _).</p><div className="inline-form"><input value={nick} maxLength={16} placeholder="Например, suvik" onChange={e=>setNick(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()}/><button className="gold-button" onClick={add}><Plus size={15}/> Добавить</button></div></section><section className="workspace-card"><h3>Мои аккаунты ({accounts.accounts?.length||0})</h3>{!accounts.accounts?.length&&<div className="empty-state">Аккаунтов пока нет. Добавь первый ник выше.</div>}{accounts.accounts?.map(a=><div className={`account-row ${a.id===accounts.selectedAccountId?"chosen":""}`} key={a.id}><div className="account-avatar">{a.username.slice(0,1).toUpperCase()}</div><div className="account-meta"><b>{a.username}</b><span>Offline-аккаунт</span></div><button className="small-action" onClick={()=>select(a.id)}>{a.id===accounts.selectedAccountId?"Выбран":"Выбрать"}</button><button className="delete-action" title="Удалить" onClick={()=>remove(a.id)}>×</button></div>)}</section></div>}
+ {active==="Настройки"&&<div className="workspace-card settings-card"><h3>Параметры запуска</h3><div className="setting-line"><div><b>Оперативная память</b><span>Максимальный объём RAM для Minecraft</span></div><strong>{settings.memory} ГБ</strong></div><input className="ram-slider" type="range" min="2" max="16" step="1" value={settings.memory} onChange={async e=>{const s={...settings,memory:Number(e.target.value)};setSettings(s);await desktop?.saveSettings(s);}}/><div className="range-labels"><span>2 ГБ</span><span>16 ГБ</span></div><div className="setting-line folder-setting"><div><b>Папка игры</b><span>{settings.gameDirectory||"По умолчанию: %USERPROFILE%/.perryvisuals/game"}</span></div><button className="gold-button" onClick={chooseDir}>Выбрать папку</button></div><button className="outline-button" onClick={()=>desktop?.saveSettings(settings).then(()=>setNotice("Настройки сохранены."))}>Сохранить настройки</button></div>}
+ {active==="Сборки"&&<><div className="version-tabs">{["1.16.5","1.21.4","1.21.11"].map(v=><button key={v} className={selectedVersion===v?"active":""} onClick={()=>setSelectedVersion(v)}>Minecraft {v}</button>)}</div><div className="workspace-grid"><section className="workspace-card"><h3>Моды · {selectedVersion}</h3><p>Перетащи .jar сюда или открой папку вручную.</p><div className="drop-zone" onDragOver={e=>e.preventDefault()} onDrop={e=>importDropped(e,"mods")}><Package size={25}/><b>Перетащи .jar моды</b><span>Файлы будут скопированы в mods выбранной версии</span></div><button className="outline-button" onClick={()=>open("mods")}>Открыть папку mods</button></section><section className="workspace-card"><h3>Ресурспаки · {selectedVersion}</h3><p>Поддерживаются ZIP-архивы ресурспаков.</p><div className="drop-zone" onDragOver={e=>e.preventDefault()} onDrop={e=>importDropped(e,"resourcepacks")}><Download size={25}/><b>Перетащи .zip ресурспаки</b><span>Файлы попадут в resourcepacks выбранной версии</span></div><button className="outline-button" onClick={()=>open("resourcepacks")}>Открыть папку resourcepacks</button></section></div><section className="workspace-card file-list"><h3>Файлы в папке mods</h3>{files.length?files.map(f=><div className="file-row" key={f.name}><Package size={15}/>{f.name}<span>{(f.size/1024/1024).toFixed(2)} MB</span></div>):<div className="empty-state">Папка mods пока пуста.</div>}</section></>}
+ {active==="Версии"&&<div className="version-list">{["1.16.5","1.21.4","1.21.11"].map(v=><button key={v} className={`version-row ${selectedVersion===v?"chosen":""}`} onClick={()=>setSelectedVersion(v)}><span className="version-cube">▦</span><span><b>Minecraft Java {v}</b><small>Fabric Loader · поддерживается PERRY Visuals</small></span><strong>{selectedVersion===v?"Выбрана":"Выбрать"}</strong></button>)}</div>}
+ {notice&&<div className="notice-line">{notice}</div>}
+ </div>;
 }
-
 export default function App() {
-  const [active, setActive] = useState("Главная");
-  const [selectedVersion, setSelectedVersion] = useState("1.21.11");
-  const [playStatus, setPlayStatus] = useState("");
-  const [isSyncing, setIsSyncing] = useState(false);
-  const handlePlay = async () => {
-    if (!window.perryDesktop?.launchMinecraft) {
-      setPlayStatus("Синхронизация доступна в desktop-сборке.");
-      return;
-    }
-    setIsSyncing(true);
-    setPlayStatus("Проверяем мод, устанавливаем Fabric и запускаем Minecraft…");
-    try {
-      const result = await window.perryDesktop.launchMinecraft({
-        version: selectedVersion,
-        username: "suvik",
-        memory: 4096
-      });
-      setPlayStatus(result.message || `Minecraft ${selectedVersion} запущен.`);
-    } catch (error) {
-      const message = error?.message || "Неизвестная ошибка запуска.";
-      setPlayStatus(`Ошибка запуска: ${message}`);
-      window.alert(`Не удалось запустить Minecraft ${selectedVersion}.\n\n${message}\n\nПроверь Java, подключение к интернету и manifest.json.`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-  return <div className="app-shell">
-    <Sidebar active={active} onChange={setActive} />
-    <main className="main-area"><Header active={active} />{active === "Главная" ? <Dashboard onNavigate={setActive} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} onPlay={handlePlay} playStatus={playStatus} isSyncing={isSyncing} /> : <SecondaryPage active={active} />}</main>
-    <RightPanel onNavigate={setActive} />
-  </div>;
+ const [active,setActive]=useState("Главная"),[selectedVersion,setSelectedVersion]=useState("1.21.11");
+ const [playStatus,setPlayStatus]=useState(""),[isSyncing,setIsSyncing]=useState(false),[progress,setProgress]=useState(null);
+ const [accounts,setAccounts]=useState({accounts:[],selectedAccountId:null}),[settings,setSettings]=useState({memory:4,gameDirectory:""});
+ const account=accounts.accounts?.find(a=>a.id===accounts.selectedAccountId);
+ useEffect(()=>{if(window.perryDesktop){window.perryDesktop.getAccounts().then(setAccounts).catch(console.error);window.perryDesktop.getSettings().then(setSettings).catch(console.error);return window.perryDesktop.onProgress(setProgress);}},[]);
+ const handlePlay=async()=>{
+  if(!account){setActive("Аккаунт");setPlayStatus("Сначала добавь Offline-аккаунт.");return;}
+  if(!window.perryDesktop?.launchMinecraft){setPlayStatus("Запуск доступен в desktop-сборке.");return;}
+  setIsSyncing(true);setProgress({percent:2,message:"Подготовка запуска…"});
+  try{const result=await window.perryDesktop.launchMinecraft({version:selectedVersion,username:account.username,memory:settings.memory*1024,gameDirectory:settings.gameDirectory});setPlayStatus(result.message||"Minecraft запущен.");}
+  catch(error){const message=error?.message||"Неизвестная ошибка";setPlayStatus(`Ошибка запуска: ${message}`);window.alert(`Не удалось запустить Minecraft ${selectedVersion}.\n\n${message}`);}
+  finally{setIsSyncing(false);setTimeout(()=>setProgress(null),1800);}
+ };
+ return <div className="app-shell"><Sidebar active={active} onChange={setActive}/><main className="main-area"><Header active={active}/>{active==="Главная"?<Dashboard onNavigate={setActive} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} onPlay={handlePlay} playStatus={playStatus} isSyncing={isSyncing}/>:<SecondaryPage active={active} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} accounts={accounts} setAccounts={setAccounts} settings={settings} setSettings={setSettings}/>}</main><RightPanel onNavigate={setActive} account={account}/>{progress&&<div className="download-toast"><div className="download-top"><b>{progress.message||"Загрузка Minecraft…"}</b><span>{progress.percent||0}%</span></div><div className="progress-track"><div style={{width:`${progress.percent||0}%`}}/></div></div>}</div>;
 }
