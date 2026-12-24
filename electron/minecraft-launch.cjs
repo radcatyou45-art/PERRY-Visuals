@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const { Client, Authenticator } = require('minecraft-launcher-core');
 const { syncModForVersion } = require('./mod-sync.cjs');
 const { prepareOptimizationMods } = require('./optimization-mods.cjs');
@@ -9,6 +10,7 @@ const { ensureJavaForMinecraft } = require('./java-runtime.cjs');
 
 const SUPPORTED = new Set(['1.16.5', '1.21.4', '1.21.11']);
 const FABRIC_META = 'https://meta.fabricmc.net';
+const MOJANG_VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const INSTALLER_DIR = path.join(os.homedir(), '.perryvisuals', 'cache');
 const LAUNCHER_CONFIG = path.join(os.homedir(), '.perryvisuals', 'launcher_config.json');
 
@@ -53,8 +55,72 @@ function buildLaunchError(message, output, latestLog) {
 
 async function getJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`Fabric Meta вернул HTTP ${response.status}: ${url}`);
+  if (!response.ok) throw new Error(`Не удалось получить JSON (HTTP ${response.status}): ${url}`);
   return response.json();
+}
+
+function sha1(buffer) {
+  return crypto.createHash('sha1').update(buffer).digest('hex');
+}
+
+async function writeJsonAtomic(destination, value) {
+  await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+  const temp = `${destination}.part`;
+  await fs.promises.writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  await fs.promises.rename(temp, destination);
+}
+
+/**
+ * Install Mojang's official vanilla version metadata and client JAR.
+ * Fabric's profile inherits this version; MCLC reads downloads.client from it.
+ */
+async function ensureVanillaVersion(root, mcVersion, onProgress = () => {}) {
+  onProgress({ stage: 'vanilla', percent: 42, message: `Проверяем ванильный Minecraft ${mcVersion}…` });
+  const manifest = await getJson(MOJANG_VERSION_MANIFEST);
+  const manifestEntry = manifest.versions?.find(entry => entry.id === mcVersion && entry.type === 'release');
+  if (!manifestEntry?.url) throw new Error(`Minecraft ${mcVersion} отсутствует в официальном version_manifest_v2.json Mojang.`);
+
+  const versionInfo = await getJson(manifestEntry.url);
+  if (versionInfo.id !== mcVersion) throw new Error(`Mojang вернул метаданные версии ${versionInfo.id}, ожидалась ${mcVersion}.`);
+  const client = versionInfo.downloads?.client;
+  if (!client?.url || !client?.sha1) {
+    throw new Error(`В официальном JSON Minecraft ${mcVersion} отсутствует downloads.client.url или downloads.client.sha1.`);
+  }
+
+  const versionDir = path.join(root, 'versions', mcVersion);
+  const versionJsonPath = path.join(versionDir, `${mcVersion}.json`);
+  const clientJarPath = path.join(versionDir, `${mcVersion}.jar`);
+  await fs.promises.mkdir(versionDir, { recursive: true });
+  // Always refresh this small metadata file so downloads.client is guaranteed to exist.
+  await writeJsonAtomic(versionJsonPath, versionInfo);
+
+  let validJar = false;
+  try {
+    const existing = await fs.promises.readFile(clientJarPath);
+    validJar = sha1(existing).toLowerCase() === String(client.sha1).toLowerCase();
+  } catch { /* Missing or unreadable client JAR: download it below. */ }
+
+  if (!validJar) {
+    onProgress({ stage: 'vanilla', percent: 48, message: `Скачиваем клиент Minecraft ${mcVersion}…` });
+    const response = await fetch(client.url, { signal: AbortSignal.timeout(180000) });
+    if (!response.ok) throw new Error(`Не удалось скачать клиент Minecraft ${mcVersion}: HTTP ${response.status}.`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const actualHash = sha1(bytes).toLowerCase();
+    if (actualHash !== String(client.sha1).toLowerCase()) {
+      throw new Error(`Контрольная сумма клиента Minecraft ${mcVersion} не совпала (SHA-1). Файл не установлен.`);
+    }
+    const tempJar = `${clientJarPath}.part`;
+    await fs.promises.writeFile(tempJar, bytes);
+    await fs.promises.rename(tempJar, clientJarPath);
+  }
+
+  // Final sanity check: the exact vanilla JSON MCLC resolves must expose downloads.client.
+  const savedInfo = JSON.parse(await fs.promises.readFile(versionJsonPath, 'utf8'));
+  if (savedInfo.id !== mcVersion || !savedInfo.downloads?.client?.url) {
+    throw new Error(`Не удалось подготовить корректный ванильный профиль Minecraft ${mcVersion}.`);
+  }
+  onProgress({ stage: 'vanilla', percent: 54, message: `Клиент Minecraft ${mcVersion} готов.` });
+  return { versionJsonPath, clientJarPath, versionInfo: savedInfo };
 }
 
 async function downloadFile(url, destination) {
@@ -85,22 +151,35 @@ async function ensureFabric(root, mcVersion, javaPath) {
   const loaderVersion = loader.loader.version;
   const profileId = `fabric-loader-${loaderVersion}-${mcVersion}`;
   const profileFile = path.join(root, 'versions', profileId, `${profileId}.json`);
-  if (fs.existsSync(profileFile)) return { profileId, loaderVersion };
 
-  const installers = await getJson(`${FABRIC_META}/v2/versions/installer`);
-  const installer = installers.find(item => item.stable) || installers[0];
-  if (!installer?.version) throw new Error('Не удалось определить версию Fabric Installer.');
-  const installerPath = path.join(INSTALLER_DIR, `fabric-installer-${installer.version}.jar`);
-  if (!fs.existsSync(installerPath)) {
-    await downloadFile(`https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installer.version}/fabric-installer-${installer.version}.jar`, installerPath);
-  }
-  await runInstaller(javaPath, installerPath, ['client', '-dir', root, '-mcversion', mcVersion, '-loader', loaderVersion, '-noprofile']);
   if (!fs.existsSync(profileFile)) {
-    // Some installer releases create the profile even when -noprofile is ignored; search exact id.
-    const candidate = path.join(root, 'versions', profileId, `${profileId}.json`);
-    if (!fs.existsSync(candidate)) throw new Error('Fabric Installer завершился, но профиль Fabric не найден.');
+    const installers = await getJson(`${FABRIC_META}/v2/versions/installer`);
+    const installer = installers.find(item => item.stable) || installers[0];
+    if (!installer?.version) throw new Error('Не удалось определить версию Fabric Installer.');
+    const installerPath = path.join(INSTALLER_DIR, `fabric-installer-${installer.version}.jar`);
+    if (!fs.existsSync(installerPath)) {
+      await downloadFile(`https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installer.version}/fabric-installer-${installer.version}.jar`, installerPath);
+    }
+    // Do not pass -noprofile: the installer must create the version JSON consumed by MCLC.
+    await runInstaller(javaPath, installerPath, ['client', '-dir', root, '-mcversion', mcVersion, '-loader', loaderVersion]);
   }
-  return { profileId, loaderVersion };
+
+  if (!fs.existsSync(profileFile)) {
+    throw new Error(`Fabric Installer завершился, но профиль ${profileId} не найден.`);
+  }
+
+  let profile;
+  try { profile = JSON.parse(await fs.promises.readFile(profileFile, 'utf8')); }
+  catch (error) { throw new Error(`Не удалось прочитать профиль Fabric ${profileId}: ${error.message}`); }
+  // Keep the installed Fabric profile, but make its parent version explicit and correct.
+  if (profile.inheritsFrom !== mcVersion) {
+    profile.inheritsFrom = mcVersion;
+    await writeJsonAtomic(profileFile, profile);
+  }
+  if (!profile.mainClass || !profile.inheritsFrom) {
+    throw new Error(`Профиль Fabric ${profileId} неполный: отсутствует mainClass или inheritsFrom.`);
+  }
+  return { profileId, loaderVersion, profileFile };
 }
 
 async function launchMinecraft({ version, username = 'Player', javaPath = '', memory = 4096, gameDirectory = '', onProgress = () => {}, onLog = () => {}, onExitError = () => {} }) {
@@ -131,6 +210,8 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     throw new Error(`Для Minecraft ${version} нет опубликованного мода PERRY Visuals. Игра не запущена.`);
   }
 
+  // MCLC expects the vanilla parent JSON (including downloads.client) to exist before loading Fabric.
+  await ensureVanillaVersion(gameRoot, version, onProgress);
   const fabric = await ensureFabric(gameRoot, version, installerJavaPath);
   onProgress({ stage: 'files', percent: 62, message: 'Подготавливаем игровые файлы…' });
   const modsDir = path.join(gameRoot, 'mods');
@@ -165,7 +246,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     authorization,
     root: gameRoot,
     javaPath: selectedJavaPath,
-    version: { number: fabric.profileId, type: 'release' },
+    version: { number: version, type: 'release', custom: fabric.profileId },
     memory: { max: `${Math.max(2048, Math.min(Number(memory) || 4096, 16384))}M`, min: '1G' },
     customArgs: [
       '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=50', '-XX:+ParallelRefProcEnabled',
@@ -214,4 +295,4 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
   };
 }
 
-module.exports = { launchMinecraft };
+module.exports = { launchMinecraft, ensureVanillaVersion, ensureFabric };
