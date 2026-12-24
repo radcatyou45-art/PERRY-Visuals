@@ -165,12 +165,34 @@ function SecondaryPage({ active, selectedVersion, setSelectedVersion, accounts, 
  {notice&&<div className="notice-line">{notice}</div>}
  </div>;
 }
+function UpdateBanner({ status, onInstall }) {
+ if (!status || ['not-available', 'checking'].includes(status.state)) return null;
+ if (status.state === 'error') return null;
+ const downloading = status.state === 'downloading' || status.state === 'available';
+ const downloaded = status.state === 'downloaded';
+ return <div className={`update-banner ${downloaded ? 'ready' : ''}`}>
+   <div className="update-banner-copy">
+     <b>{downloaded ? `Обновление ${status.version || ''} готово` : 'Доступно обновление PERRY Visuals'}</b>
+     <span>{downloaded ? 'Перезапусти лаунчер, чтобы установить новую версию.' : `Загрузка обновления… ${status.percent || 0}%`}</span>
+     {downloading && <div className="update-progress"><div style={{ width: `${status.percent || 0}%` }} /></div>}
+   </div>
+   {downloaded && <button className="update-restart" onClick={onInstall}>Перезапустить <ArrowUpRight size={14}/></button>}
+ </div>;
+}
+
 export default function App() {
  const [active,setActive]=useState("Главная"),[selectedVersion,setSelectedVersion]=useState("1.21.11");
  const [playStatus,setPlayStatus]=useState(""),[isSyncing,setIsSyncing]=useState(false),[progress,setProgress]=useState(null);
  const [accounts,setAccounts]=useState({accounts:[],selectedAccountId:null}),[settings,setSettings]=useState({memory:4,gameDirectory:""});
+ const [updateStatus,setUpdateStatus]=useState(null);
  const account=accounts.accounts?.find(a=>a.id===accounts.selectedAccountId);
- useEffect(()=>{if(window.perryDesktop){window.perryDesktop.getAccounts().then(setAccounts).catch(console.error);window.perryDesktop.getSettings().then(setSettings).catch(console.error);return window.perryDesktop.onProgress(setProgress);}},[]);
+ useEffect(()=>{if(window.perryDesktop){
+  window.perryDesktop.getAccounts().then(setAccounts).catch(console.error);
+  window.perryDesktop.getSettings().then(setSettings).catch(console.error);
+  const offProgress=window.perryDesktop.onProgress(setProgress);
+  const offUpdates=window.perryDesktop.onUpdateStatus?.(setUpdateStatus);
+  return ()=>{offProgress?.();offUpdates?.();};
+ }},[]);
  const handlePlay=async()=>{
   if(!account){setActive("Аккаунт");setPlayStatus("Сначала добавь Offline-аккаунт.");return;}
   if(!window.perryDesktop?.launchMinecraft){setPlayStatus("Запуск доступен в desktop-сборке.");return;}
@@ -179,5 +201,5 @@ export default function App() {
   catch(error){const message=error?.message||"Неизвестная ошибка";setPlayStatus(`Ошибка запуска: ${message}`);window.alert(`Не удалось запустить Minecraft ${selectedVersion}.\n\n${message}`);}
   finally{setIsSyncing(false);setTimeout(()=>setProgress(null),1800);}
  };
- return <div className="app-shell"><Sidebar active={active} onChange={setActive}/><main className="main-area"><Header active={active}/>{active==="Главная"?<Dashboard onNavigate={setActive} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} onPlay={handlePlay} playStatus={playStatus} isSyncing={isSyncing}/>:<SecondaryPage active={active} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} accounts={accounts} setAccounts={setAccounts} settings={settings} setSettings={setSettings}/>}</main><RightPanel onNavigate={setActive} account={account}/>{progress&&<div className="download-toast"><div className="download-top"><b>{progress.message||"Загрузка Minecraft…"}</b><span>{progress.percent||0}%</span></div><div className="progress-track"><div style={{width:`${progress.percent||0}%`}}/></div></div>}</div>;
+ return <div className="app-shell"><Sidebar active={active} onChange={setActive}/><main className="main-area"><Header active={active}/><UpdateBanner status={updateStatus} onInstall={()=>window.perryDesktop?.installUpdate()}/>{active==="Главная"?<Dashboard onNavigate={setActive} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} onPlay={handlePlay} playStatus={playStatus} isSyncing={isSyncing}/>:<SecondaryPage active={active} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} accounts={accounts} setAccounts={setAccounts} settings={settings} setSettings={setSettings}/>}</main><RightPanel onNavigate={setActive} account={account}/>{progress&&<div className="download-toast"><div className="download-top"><b>{progress.message||"Загрузка Minecraft…"}</b><span>{progress.percent||0}%</span></div><div className="progress-track"><div style={{width:`${progress.percent||0}%`}}/></div></div>}</div>;
 }

@@ -1,6 +1,5 @@
-// Перед публикацией замените owner и repo на ваш GitHub-репозиторий.
-// Репозиторий должен быть публичным для автоматической загрузки обновлений.
-const GITHUB_OWNER = "YOUR_GITHUB_USERNAME";
+// GitHub Releases source used by electron-updater and the in-app release links.
+const GITHUB_OWNER = "radcatyou45-art";
 const GITHUB_REPO = "PERRY-Visuals";
 const GITHUB_BRANCH = "main";
 

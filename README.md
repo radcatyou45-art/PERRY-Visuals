@@ -129,3 +129,16 @@ The 1.16.5 client entrypoint includes the Yarn `KeyBinding` import from `net.min
 Управляемые файлы отмечаются в `mods/.perry-optimization-mods.json`. При следующем обновлении оптимизатора удаляются только устаревшие файлы из этого манифеста; вручную добавленные моды не затрагиваются. Если для выбранной версии Modrinth не публикует стабильный совместимый релиз одного из обязательных оптимизационных модов, запуск останавливается с понятной ошибкой вместо установки несовместимого JAR.
 
 Для запуска добавлены JVM-аргументы G1GC: `UseG1GC`, `MaxGCPauseMillis=50`, `ParallelRefProcEnabled`, `DisableExplicitGC`, `G1ReservePercent=20`, `InitiatingHeapOccupancyPercent=15`, `G1HeapRegionSize=8M` и `UseStringDeduplication`. Это настройки сборщика мусора, а не гарантия фиксированного FPS: итог зависит от компьютера, драйверов, настроек графики и конкретного мира.
+
+
+## Автообновление лаунчера
+
+Автообновление работает в установленной Windows-сборке через GitHub Releases репозитория
+`radcatyou45-art/PERRY-Visuals`. `electron-builder` использует `build.publish` из `package.json`
+и создаёт `release/latest.yml`; workflow проверяет наличие этого файла и публикует его вместе
+с `release/PERRY-Visuals-Setup.exe`. В GitHub Actions для публикации необходимы права
+`contents: write` и `secrets.GITHUB_TOKEN`.
+
+При старте установленный лаунчер проверяет GitHub Releases, загружает обновление в фоне,
+показывает статус и предлагает перезапуск после завершения загрузки. В режиме разработки
+(`npm run dev`) проверка отключена — это штатное поведение `electron-updater`.

@@ -83,7 +83,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          $version = "1.1.$env:RUN_NUMBER"
+          $version = "1.2.$env:RUN_NUMBER"
           npm version $version --no-git-tag-version
           node -e "const fs=require('fs');const p=require('./package.json');const [owner,repo]=process.env.REPOSITORY.split('/');p.build.publish=[{provider:'github',owner,repo,releaseType:'release'}];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');const c='electron/update-config.cjs';let s=fs.readFileSync(c,'utf8').replace('YOUR_GITHUB_USERNAME',owner).replace('PERRY-Visuals',repo);fs.writeFileSync(c,s)"
           "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -113,9 +113,16 @@ jobs:
           npx electron-builder --win nsis --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify updater artifacts
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "release/PERRY-Visuals-Setup.exe")) { throw "Installer was not generated." }
+          if (-not (Test-Path "release/latest.yml")) { throw "electron-builder did not generate release/latest.yml. Check the GitHub publish configuration." }
+          Write-Host "Installer and latest.yml are ready for GitHub Releases."
       - name: Publish installer and mod JARs to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: v${{ env.RELEASE_VERSION }}
           name: PERRY Visuals ${{ env.RELEASE_VERSION }}
           generate_release_notes: true
