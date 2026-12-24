@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.Entity;
@@ -40,26 +41,26 @@ public class PerryVisualsClient implements ClientModInitializer {
                 }
             }
         });
-        HudRenderCallback.EVENT.register((matrices, tickDelta) -> renderHud());
+        HudRenderCallback.EVENT.register((matrices, tickDelta) -> renderHud(matrices));
     }
-    static void renderHud() {
+    static void renderHud(MatrixStack matrices) {
         if (MC.player == null) return;
         int y=8;
-        if (settings.watermark) { MC.textRenderer.draw("PERRY Visuals | FPS: "+MC.fpsDebugString.split(" ")[0], 8, y, 0xFFFFCA28); y+=12; }
+        if (settings.watermark) { MC.textRenderer.drawWithShadow(matrices, "PERRY Visuals | FPS: "+MC.fpsDebugString.split(" ")[0], 8, y, 0xFFFFCA28); y+=12; }
         if (settings.keystrokes) {
             String keys=(MC.options.keyForward.isPressed()?"W":"-")+" "+(MC.options.keyLeft.isPressed()?"A":"-")+" "+(MC.options.keyBack.isPressed()?"S":"-")+" "+(MC.options.keyRight.isPressed()?"D":"-");
-            MC.textRenderer.draw(keys, 8, y, 0xFFFFFFFF); y+=12;
+            MC.textRenderer.drawWithShadow(matrices, keys, 8, y, 0xFFFFFFFF); y+=12;
         }
         if (settings.potionHud && !MC.player.getStatusEffects().isEmpty()) {
-            MC.textRenderer.draw("Effects: "+MC.player.getStatusEffects().size(), 8, y, 0xFFFFCA28); y+=12;
+            MC.textRenderer.drawWithShadow(matrices, "Effects: "+MC.player.getStatusEffects().size(), 8, y, 0xFFFFCA28); y+=12;
         }
         if (settings.targetHud && MC.crosshairTarget instanceof EntityHitResult) {
             Entity entity=((EntityHitResult)MC.crosshairTarget).getEntity();
             String label=entity.getDisplayName().asString();
             if (entity instanceof LivingEntity) label += "  ❤ "+String.format("%.1f", ((LivingEntity)entity).getHealth());
-            MC.textRenderer.draw(label, MC.getWindow().getScaledWidth()/2-40, MC.getWindow().getScaledHeight()/2+24, 0xFFFFCA28);
+            MC.textRenderer.drawWithShadow(matrices, label, MC.getWindow().getScaledWidth()/2-40, MC.getWindow().getScaledHeight()/2+24, 0xFFFFCA28);
         }
-        if (settings.customCrosshair) MC.textRenderer.draw("+", MC.getWindow().getScaledWidth()/2-3, MC.getWindow().getScaledHeight()/2-4, 0xFFFFCA28);
+        if (settings.customCrosshair) MC.textRenderer.drawWithShadow(matrices, "+", MC.getWindow().getScaledWidth()/2-3, MC.getWindow().getScaledHeight()/2-4, 0xFFFFCA28);
     }
     public static class Settings {
         public boolean hitParticles=true, customHitboxes=false, customHand=false, aspectRatio=false, fullBright=false, customCrosshair=true, targetHud=true, potionHud=true, keystrokes=true, watermark=true;
@@ -71,10 +72,10 @@ public class PerryVisualsClient implements ClientModInitializer {
         PerryClickGui(){ super(new LiteralText("PERRY Visuals")); }
         @Override public void render(net.minecraft.client.util.math.MatrixStack matrices,int mouseX,int mouseY,float delta) {
             fill(matrices,0,0,width,height,0xCC0D0E12); fill(matrices,width/2-125,height/2-145,width/2+125,height/2+145,0xFF15171E);
-            drawCenteredString(matrices,textRenderer,"PERRY VISUALS",width/2,height/2-130,0xFFFFCA28);
+            drawCenteredText(matrices,textRenderer,"PERRY VISUALS",width/2,height/2-130,0xFFFFCA28);
             String[] names={"Hit Particles","Custom Hitboxes","Custom Hand","Aspect Ratio","Full Bright","Custom Crosshair","Target HUD","Potion HUD","Keystrokes","Watermark"};
             boolean[] vals={settings.hitParticles,settings.customHitboxes,settings.customHand,settings.aspectRatio,settings.fullBright,settings.customCrosshair,settings.targetHud,settings.potionHud,settings.keystrokes,settings.watermark};
-            for(int i=0;i<names.length;i++){ int yy=height/2-100+i*22; drawString(matrices,textRenderer,names[i],width/2-105,yy,0xFFFFFFFF); drawString(matrices,textRenderer,vals[i]?"ON":"OFF",width/2+65,yy,vals[i]?0xFFFFCA28:0xFF888888); }
+            for(int i=0;i<names.length;i++){ int yy=height/2-100+i*22; drawTextWithShadow(matrices,textRenderer,names[i],width/2-105,yy,0xFFFFFFFF); drawTextWithShadow(matrices,textRenderer,vals[i]?"ON":"OFF",width/2+65,yy,vals[i]?0xFFFFCA28:0xFF888888); }
             super.render(matrices,mouseX,mouseY,delta);
         }
         @Override public boolean mouseClicked(double x,double y,int button){ if(button==0){int i=((int)y-(height/2-100))/22; if(i>=0&&i<10){ switch(i){case 0:settings.hitParticles=!settings.hitParticles;break;case 1:settings.customHitboxes=!settings.customHitboxes;break;case 2:settings.customHand=!settings.customHand;break;case 3:settings.aspectRatio=!settings.aspectRatio;break;case 4:settings.fullBright=!settings.fullBright;break;case 5:settings.customCrosshair=!settings.customCrosshair;break;case 6:settings.targetHud=!settings.targetHud;break;case 7:settings.potionHud=!settings.potionHud;break;case 8:settings.keystrokes=!settings.keystrokes;break;case 9:settings.watermark=!settings.watermark;break;} settings.save(); return true; }} return super.mouseClicked(x,y,button); }
