@@ -94,3 +94,13 @@ All three settings are read from `%USERPROFILE%\.perryvisuals\perry_config.json`
 ```
 
 **Build note:** source and mixin wiring are included for 1.16.5, 1.21.4 and 1.21.11. This environment does not have Gradle installed and no game runtime is available, so the three Gradle builds and in-game visual checks have not been executed here. Run the GitHub Actions workflow or `gradle build` in each `mods/<version>` directory before distributing the JARs.
+
+
+## Gradle dependency fixes (December 2026)
+
+- Minecraft 1.16.5 uses Fabric API `0.42.0+1.16` (the published coordinate for 1.16.5).
+- Minecraft 1.21.11 uses `fabric-loom` `1.14.10`, Gradle `9.2.1`, Yarn `1.21.11+build.4`, and Fabric API `0.141.7+1.21.11`.
+- Minecraft 1.21.4 HUD calls include the required `shadow` argument and FPS uses the `MinecraftClient` instance.
+- All three Gradle projects explicitly include the Fabric Maven repository.
+
+See [BUILD-FIXES.md](BUILD-FIXES.md) for the patch summary. Full Gradle compilation must still be confirmed by GitHub Actions; this environment has no Gradle executable and cannot reach external Maven repositories.
