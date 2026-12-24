@@ -1,0 +1,96 @@
+# PERRY Visuals
+
+Windows desktop launcher for Minecraft Java with Fabric, remote mod synchronization, and GitHub Releases updates.
+
+## Requirements
+
+- Windows 10/11 x64
+- Node.js 20+ for development/build
+- Java installed for the Minecraft versions being launched (Java 8 for 1.16.5; Java 21 for 1.21.4 and 1.21.11)
+- A public GitHub repository for updater and mod manifest hosting
+
+## Development
+
+```powershell
+npm install
+npm run dev
+```
+
+## Build installer locally
+
+```powershell
+npm install
+npm run build:exe
+```
+
+Installer output: `release/PERRY-Visuals-Setup.exe`.
+
+## Minecraft launch
+
+The Play button now uses `minecraft-launcher-core`. It:
+
+1. Downloads and validates the selected mod from `updates/manifest.json` (SHA-256 required).
+2. Creates a separate game directory under `%USERPROFILE%\.perryvisuals\game\<minecraft-version>`.
+3. Downloads the Fabric installer and installs a Fabric profile for the selected Minecraft version.
+4. Copies the verified PERRY Visuals JAR into that profile's `mods` folder.
+5. Starts Minecraft using the selected offline username (`suvik` default in the current UI) and the system `java` command.
+
+This stage uses MCLC offline-profile authentication. It does not authenticate Microsoft accounts or verify ownership of a paid Minecraft account; online-mode servers therefore require a later Microsoft sign-in integration. A valid local Java installation is required. Set separate Java executables in `%USERPROFILE%\.perryvisuals\launcher_config.json` if you have multiple Java versions:
+
+```json
+{
+  "javaPaths": {
+    "1.16.5": "C:\\Java\\jdk-8\\bin\\java.exe",
+    "1.21.4": "C:\\Java\\jdk-21\\bin\\java.exe",
+    "1.21.11": "C:\\Java\\jdk-21\\bin\\java.exe"
+  }
+}
+```
+
+If the file is absent, the launcher uses `java` from PATH.
+
+## Fabric mod source projects
+
+Three independent Gradle projects are in `mods/`:
+
+- `mods/1.16.5`
+- `mods/1.21.4`
+- `mods/1.21.11`
+
+Each project reads and writes `%USERPROFILE%\.perryvisuals\perry_config.json`; open its ClickGUI with Right Shift. Build an individual project with `gradle -p mods/<version> build`.
+
+Current implementation includes ClickGUI, JSON config persistence, hit particles, full-bright toggle, watermark/FPS, keystrokes, potion count, target label/health and crosshair overlay. Custom Hitboxes, Custom Hand and Aspect Ratio are present as saved GUI/config toggles but their rendering hooks are not yet implemented; they require a further implementation pass before those three options should be considered functional.
+
+## GitHub Releases and automatic builds
+
+1. Push this repository to GitHub with the default branch named `main`.
+2. In repository Settings → Actions → General → Workflow permissions, enable **Read and write permissions** for `GITHUB_TOKEN`.
+3. Push to `main` or run the `Build PERRY Visuals` workflow manually.
+
+`.github/workflows/build.yml` builds all three Fabric JARs, embeds them in the installer, calculates SHA-256 hashes, updates `updates/manifest.json`, and publishes a GitHub Release containing `PERRY-Visuals-Setup.exe`, `latest.yml`, and the three mod JARs. The launcher checks GitHub Releases for app updates and reads the raw manifest from this repository.
+
+The first workflow run creates the release and populates the manifest. Do not replace the generated hashes with placeholders. Keep the repository public unless you add authenticated access for both the updater and manifest downloader.
+
+
+## Custom Hitboxes / Custom Hand / Aspect Ratio
+
+The three client-side features are now wired through version-specific Fabric mixins in all three mod projects:
+
+- **Custom Hitboxes** scales client entity bounding boxes by `hitboxScale` (default `1.35`, clamped to `1.0–2.5`). This affects client-side entity targeting/selection only; it cannot change server-side hit detection or reach.
+- **Custom Hand** scales the first-person held item and arm transform by `handScale` (default `0.82`, clamped to `0.45–1.5`).
+- **Aspect Ratio** adjusts the projection matrix to the requested `aspectRatioValue` (default `1.7777778`, i.e. 16:9; clamped to `1.0–3.0`). This changes the rendered view and can stretch/crop the scene; it does not change the monitor's physical resolution.
+
+All three settings are read from `%USERPROFILE%\.perryvisuals\perry_config.json`. Example:
+
+```json
+{
+  "customHitboxes": true,
+  "hitboxScale": 1.35,
+  "customHand": true,
+  "handScale": 0.82,
+  "aspectRatio": true,
+  "aspectRatioValue": 1.7777778
+}
+```
+
+**Build note:** source and mixin wiring are included for 1.16.5, 1.21.4 and 1.21.11. This environment does not have Gradle installed and no game runtime is available, so the three Gradle builds and in-game visual checks have not been executed here. Run the GitHub Actions workflow or `gradle build` in each `mods/<version>` directory before distributing the JARs.

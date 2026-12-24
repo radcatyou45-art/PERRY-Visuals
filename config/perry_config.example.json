@@ -1,0 +1,15 @@
+{
+  "hitParticles": true,
+  "customHitboxes": false,
+  "customHand": false,
+  "aspectRatio": false,
+  "fullBright": false,
+  "customCrosshair": true,
+  "targetHud": true,
+  "potionHud": true,
+  "keystrokes": true,
+  "watermark": true,
+  "hitboxScale": 1.35,
+  "handScale": 0.82,
+  "aspectRatioValue": 1.7777778
+}

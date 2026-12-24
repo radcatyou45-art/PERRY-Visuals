@@ -1,0 +1,1 @@
+PERRY Visuals mod cache folder for Minecraft 1.21.4.\nProduction mod updates are downloaded from updates/manifest.json at runtime.\nNo compiled JAR is included in this stage.\n

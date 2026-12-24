@@ -1,0 +1,129 @@
+name: Build PERRY Visuals
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-mods:
+    name: Build Fabric mod ${{ matrix.minecraft }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - minecraft: '1.16.5'
+            gradle: '8.7'
+            java: '17'
+          - minecraft: '1.21.4'
+            gradle: '8.14.3'
+            java: '21'
+          - minecraft: '1.21.11'
+            gradle: '9.2.1'
+            java: '21'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle }}
+      - name: Compile Fabric mod
+        run: gradle -p "mods/${{ matrix.minecraft }}" build --no-daemon
+      - name: Upload mod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-${{ matrix.minecraft }}
+          path: mods/${{ matrix.minecraft }}/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 2
+
+  build-launcher-release:
+    name: Package launcher and publish Release
+    needs: build-mods
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download Fabric mod artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mod-*
+          path: mod-artifacts
+          merge-multiple: false
+      - name: Prepare embedded mod JARs
+        shell: pwsh
+        run: |
+          $versions = @('1.16.5', '1.21.4', '1.21.11')
+          foreach ($version in $versions) {
+            $destination = "resources/mods/$version"
+            New-Item -ItemType Directory -Force -Path $destination | Out-Null
+            $jar = Get-ChildItem "mod-artifacts/mod-$version" -Filter '*.jar' | Where-Object { $_.Name -notlike '*-sources.jar' } | Select-Object -First 1
+            if (-not $jar) { throw "No compiled JAR found for Minecraft $version" }
+            Copy-Item $jar.FullName "$destination/PERRY-Visuals-$version.jar" -Force
+          }
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install launcher dependencies
+        run: npm install
+      - name: Set release version and GitHub publisher
+        shell: pwsh
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $version = "1.1.$env:RUN_NUMBER"
+          npm version $version --no-git-tag-version
+          node -e "const fs=require('fs');const p=require('./package.json');const [owner,repo]=process.env.REPOSITORY.split('/');p.build.publish=[{provider:'github',owner,repo,releaseType:'release'}];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');const c='electron/update-config.cjs';let s=fs.readFileSync(c,'utf8').replace('YOUR_GITHUB_USERNAME',owner).replace('PERRY-Visuals',repo);fs.writeFileSync(c,s)"
+          "RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Generate manifest with real SHA-256 hashes
+        shell: pwsh
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $ownerRepo = $env:REPOSITORY
+          $manifest = @{ schemaVersion = 1; generatedAt = (Get-Date).ToUniversalTime().ToString('o'); mods = @{} }
+          foreach ($version in @('1.16.5', '1.21.4', '1.21.11')) {
+            $file = "PERRY-Visuals-$version.jar"
+            $path = "resources/mods/$version/$file"
+            $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLower()
+            $manifest.mods[$version] = @{ version = $env:RELEASE_VERSION; fileName = $file; url = "https://github.com/$ownerRepo/releases/download/$tag/$file"; sha256 = $hash }
+          }
+          $manifest | ConvertTo-Json -Depth 8 | Set-Content updates/manifest.json -Encoding utf8
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add updates/manifest.json
+          git commit -m "chore: update mod manifest for $tag" || Write-Output 'Manifest unchanged'
+          git push
+      - name: Build Windows installer
+        run: |
+          npm run build
+          npx electron-builder --win nsis --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish installer and mod JARs to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.RELEASE_VERSION }}
+          name: PERRY Visuals ${{ env.RELEASE_VERSION }}
+          generate_release_notes: true
+          files: |
+            release/PERRY-Visuals-Setup.exe
+            release/latest.yml
+            resources/mods/1.16.5/PERRY-Visuals-1.16.5.jar
+            resources/mods/1.21.4/PERRY-Visuals-1.21.4.jar
+            resources/mods/1.21.11/PERRY-Visuals-1.21.11.jar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

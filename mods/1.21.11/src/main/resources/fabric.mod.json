@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "perryvisuals",
+  "version": "${version}",
+  "name": "PERRY Visuals",
+  "description": "Black and gold visual client features and HUD.",
+  "authors": [
+    "PERRY Visuals"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "ru.perry.visuals.PerryVisualsClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "minecraft": "1.21.11",
+    "fabric": "*"
+  },
+  "mixins": [
+    "perryvisuals.mixins.json"
+  ]
+}
