@@ -1,24 +1,24 @@
 {
+  "generatedAt": "2026-12-24T09:31:07.8106244Z",
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T00:00:00.000Z",
   "mods": {
     "1.16.5": {
-      "version": "1.0.0",
+      "sha256": "4acf918e76279c79c03a0a5e71de3e2a1b3a2c0af362d643e4fdef8ee9788793",
       "fileName": "PERRY-Visuals-1.16.5.jar",
-      "url": "https://github.com/YOUR_GITHUB_USERNAME/PERRY-Visuals/releases/download/mods-v1.0.0/PERRY-Visuals-1.16.5.jar",
-      "sha256": "REPLACE_WITH_64_CHARACTER_SHA256_HASH"
+      "version": "1.1.6",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.1.6/PERRY-Visuals-1.16.5.jar"
     },
     "1.21.4": {
-      "version": "1.0.0",
+      "sha256": "6c97bfb08e63c754983658c215923990b2f593d2d9c49b1b1641fd0b091901f9",
       "fileName": "PERRY-Visuals-1.21.4.jar",
-      "url": "https://github.com/YOUR_GITHUB_USERNAME/PERRY-Visuals/releases/download/mods-v1.0.0/PERRY-Visuals-1.21.4.jar",
-      "sha256": "REPLACE_WITH_64_CHARACTER_SHA256_HASH"
+      "version": "1.1.6",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.1.6/PERRY-Visuals-1.21.4.jar"
     },
     "1.21.11": {
-      "version": "1.0.0",
+      "sha256": "50a32bd7d3e77b0c65ba556172c89c48bc49b201224ee33f90a0edc5ab383954",
       "fileName": "PERRY-Visuals-1.21.11.jar",
-      "url": "https://github.com/YOUR_GITHUB_USERNAME/PERRY-Visuals/releases/download/mods-v1.0.0/PERRY-Visuals-1.21.11.jar",
-      "sha256": "REPLACE_WITH_64_CHARACTER_SHA256_HASH"
+      "version": "1.1.6",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.1.6/PERRY-Visuals-1.21.11.jar"
     }
   }
 }
