@@ -3,14 +3,15 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { autoUpdater } = require('electron-updater');
 const { launchMinecraft } = require('./minecraft-launch.cjs');
+const { installJavaForMinecraft, getInstalledJava, requiredMajorForMinecraft } = require('./java-runtime.cjs');
 const updateConfig = require('./update-config.cjs');
 const { syncModForVersion } = require('./mod-sync.cjs');
 const VERSIONS = new Set(['1.16.5','1.21.4','1.21.11']);
 let mainWindow, launching = false;
 const dataFile = () => path.join(app.getPath('userData'), 'perry-data.json');
 function readData() {
-  try { const d=JSON.parse(fs.readFileSync(dataFile(),'utf8')); return {accounts:Array.isArray(d.accounts)?d.accounts:[], selectedAccountId:d.selectedAccountId||null, settings:{memory:Math.min(16,Math.max(2,Number(d.settings?.memory)||4)),gameDirectory:d.settings?.gameDirectory||''}}; }
-  catch { return {accounts:[],selectedAccountId:null,settings:{memory:4,gameDirectory:''}}; }
+  try { const d=JSON.parse(fs.readFileSync(dataFile(),'utf8')); return {accounts:Array.isArray(d.accounts)?d.accounts:[], selectedAccountId:d.selectedAccountId||null, settings:{memory:Math.min(16,Math.max(2,Number(d.settings?.memory)||4)),gameDirectory:d.settings?.gameDirectory||'',javaPath:d.settings?.javaPath||''}}; }
+  catch { return {accounts:[],selectedAccountId:null,settings:{memory:4,gameDirectory:'',javaPath:''}}; }
 }
 function writeData(data) { fs.mkdirSync(path.dirname(dataFile()),{recursive:true}); fs.writeFileSync(dataFile(),JSON.stringify(data,null,2),'utf8'); }
 function versionRoot(version) {
@@ -70,8 +71,11 @@ function registerIpcHandlers(){
  ipcMain.handle('perry:select-account',(_e,id)=>{const d=readData();if(!d.accounts.some(a=>a.id===id))throw new Error('Аккаунт не найден.');d.selectedAccountId=id;writeData(d);return d;});
  ipcMain.handle('perry:delete-account',(_e,id)=>{const d=readData();d.accounts=d.accounts.filter(a=>a.id!==id);if(d.selectedAccountId===id)d.selectedAccountId=d.accounts[0]?.id||null;writeData(d);return d;});
  ipcMain.handle('perry:get-settings',()=>readData().settings);
- ipcMain.handle('perry:save-settings',(_e,s)=>{const d=readData();d.settings={memory:Math.min(16,Math.max(2,Number(s.memory)||4)),gameDirectory:String(s.gameDirectory||'')};writeData(d);return d.settings;});
+ ipcMain.handle('perry:save-settings',(_e,s)=>{const d=readData();d.settings={memory:Math.min(16,Math.max(2,Number(s.memory)||4)),gameDirectory:String(s.gameDirectory||''),javaPath:String(s.javaPath||'').trim()};writeData(d);return d.settings;});
  ipcMain.handle('perry:choose-game-directory',async()=>{const r=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory','createDirectory'],title:'Папка игровых файлов'});return r.canceled?null:r.filePaths[0];});
+ ipcMain.handle('perry:choose-java-path',async()=>{const r=await dialog.showOpenDialog(mainWindow,{properties:['openFile'],title:'Выберите javaw.exe',filters:[{name:'Java executable',extensions:['exe']}]});return r.canceled?null:r.filePaths[0];});
+ ipcMain.handle('perry:install-java',async(e,version)=>{return installJavaForMinecraft(version,p=>e.sender.send('perry:java-progress',p));});
+ ipcMain.handle('perry:get-java-status',async(_e,version)=>{const major=requiredMajorForMinecraft(version);return getInstalledJava(major);});
  ipcMain.handle('perry:open-game-folder',async(_e,v,k)=>{const p=folder(v,k);const err=await shell.openPath(p);if(err)throw new Error(err);return p;});
  ipcMain.handle('perry:list-files',(_e,v,k)=>{const p=folder(v,k);return fs.readdirSync(p,{withFileTypes:true}).filter(x=>x.isFile()).map(x=>({name:x.name,size:fs.statSync(path.join(p,x.name)).size}));});
  ipcMain.handle('perry:import-files',async(_e,v,k,files)=>{
@@ -81,7 +85,7 @@ function registerIpcHandlers(){
  });
  ipcMain.handle('perry:sync-mod',async(_e,v)=>syncModForVersion(v,app.getPath('home')));
  ipcMain.handle('perry:install-update',()=>{if(app.isPackaged)autoUpdater.quitAndInstall(false,true);});
- ipcMain.handle('perry:launch-minecraft',async(e,options)=>{if(launching)throw new Error('Minecraft уже запускается.');launching=true;try{return await launchMinecraft({...options,onProgress:p=>e.sender.send('perry:progress',p)});}finally{launching=false;}});
+ ipcMain.handle('perry:launch-minecraft',async(e,options)=>{if(launching)throw new Error('Minecraft уже запускается.');launching=true;try{return await launchMinecraft({...options,onProgress:p=>e.sender.send('perry:progress',p),onLog:line=>e.sender.send('perry:launch-log',line),onExitError:message=>e.sender.send('perry:launch-error',message)});}finally{launching=false;}});
 }
 function createWindow(){
  mainWindow=new BrowserWindow({width:1440,height:900,minWidth:1120,minHeight:720,backgroundColor:'#0D0E12',title:'PERRY Visuals',icon:path.join(__dirname,'../build/icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});

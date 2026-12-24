@@ -123,3 +123,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .update-banner.ready{border-color:rgba(255,202,40,.55);box-shadow:0 0 22px rgba(255,202,40,.08)}
 .update-restart{display:flex;align-items:center;gap:6px;white-space:nowrap;border:0;border-radius:7px;padding:9px 12px;background:#ffca28;color:#17130a;font-size:10px;font-weight:800;cursor:pointer;transition:filter .15s,transform .15s}
 .update-restart:hover{filter:brightness(1.08);transform:translateY(-1px)}
+
+/* Portable Java settings */
+.java-setting { margin: 18px 0 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.07); }
+.java-path-input { width: 100%; margin: 10px 0; box-sizing: border-box; border: 1px solid #30333d; border-radius: 9px; background: #101218; color: #f5f5f5; padding: 12px 14px; outline: none; }
+.java-path-input:focus { border-color: #FFCA28; box-shadow: 0 0 0 2px rgba(255,202,40,.1); }
+.java-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.java-setting > small { display: block; color: #858995; margin-top: 10px; line-height: 1.5; }
+.java-actions button:disabled { opacity: .55; cursor: wait; }
