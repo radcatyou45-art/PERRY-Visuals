@@ -27,3 +27,13 @@ JSON/YAML/Gradle text and Java source consistency checks are performed when crea
 - 1.16.5: confirmed the client entrypoint uses the Yarn 1.16.5 `net.minecraft.client.options.KeyBinding` import (exactly once). The import was already present in the previous archive; it is retained explicitly in this revision.
 - 1.21.11: added `remap = false` to all four `@Inject` declarations across `HeldItemRendererMixin`, `GameRendererAspectMixin`, and `EntityHitboxMixin`. This prevents the Mixin annotation processor from requesting unavailable obfuscation mappings for the named Yarn targets. The 1.21.11 method signatures/imports are kept version-specific rather than copying the 1.21.4 renderer signature, which uses a different render-queue API.
 - Static source checks were run after editing. A full Gradle compile was not run in this environment, so CI/Gradle remains the definitive compilation check.
+
+
+## Final client source fixes (2026-12-24)
+
+- Minecraft 1.16.5: corrected the Yarn import to `net.minecraft.client.option.KeyBinding` (singular `option`).
+- Minecraft 1.21.11: use `KeyBinding.Category.MISC` for the Right Shift binding.
+- Minecraft 1.21.11: route hit particles through `ClientWorld.addParticleClient` with the `force` and `canSpawnOnMinimal` flags (`false`, `false`) and the six position/velocity values.
+- Minecraft 1.21.11: updated the GUI click override to `mouseClicked(Click click, boolean doubled)` and forwards to `super.mouseClicked(click, doubled)`.
+
+The Java source and archive structure were checked locally. A full Gradle compile was not run in this environment, so CI compilation remains the final confirmation.

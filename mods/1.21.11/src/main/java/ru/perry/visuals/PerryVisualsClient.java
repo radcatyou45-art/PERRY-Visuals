@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.KeyBinding;
@@ -27,13 +28,13 @@ public class PerryVisualsClient implements ClientModInitializer {
     static KeyBinding guiKey;
     @Override public void onInitializeClient(){
         settings=Settings.load();
-        guiKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.perryvisuals.clickgui",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_RIGHT_SHIFT,"category.perryvisuals"));
+        guiKey=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.perryvisuals.clickgui",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_RIGHT_SHIFT,KeyBinding.Category.MISC));
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             while(guiKey.wasPressed()) client.setScreen(new PerryClickGui());
             if(settings.fullBright && client.options!=null) client.options.getGamma().setValue(16.0);
             if(settings.hitParticles && client.player!=null && client.world!=null && client.options.attackKey.wasPressed() && client.crosshairTarget instanceof EntityHitResult hit){
                 Entity target=hit.getEntity();
-                for(int i=0;i<10;i++) client.world.addParticle(ParticleTypes.CRIT,target.getX(),target.getBodyY(.5),target.getZ(),(Math.random()-.5)*.25,Math.random()*.2,(Math.random()-.5)*.25);
+                for(int i=0;i<10;i++) client.world.addParticleClient(ParticleTypes.CRIT,false,false,target.getX(),target.getBodyY(.5),target.getZ(),(Math.random()-.5)*.25,Math.random()*.2,(Math.random()-.5)*.25);
             }
         });
         HudRenderCallback.EVENT.register((drawContext,tickCounter)->renderHud(drawContext));
@@ -60,7 +61,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             for(int i=0;i<n.length;i++){int yy=t+48+i*23;ctx.drawText(textRenderer,n[i],l+18,yy,0xFFFFFFFF,true);ctx.drawText(textRenderer,v[i]?"ON":"OFF",l+205,yy,v[i]?0xFFFFCA28:0xFF888888,true);}
             super.render(ctx,mouseX,mouseY,delta);
         }
-        @Override public boolean mouseClicked(double x,double y,int button){if(button==0){int top=height/2-102;int i=((int)y-top)/23;if(i>=0&&i<10){switch(i){case 0:settings.hitParticles=!settings.hitParticles;break;case 1:settings.customHitboxes=!settings.customHitboxes;break;case 2:settings.customHand=!settings.customHand;break;case 3:settings.aspectRatio=!settings.aspectRatio;break;case 4:settings.fullBright=!settings.fullBright;break;case 5:settings.customCrosshair=!settings.customCrosshair;break;case 6:settings.targetHud=!settings.targetHud;break;case 7:settings.potionHud=!settings.potionHud;break;case 8:settings.keystrokes=!settings.keystrokes;break;case 9:settings.watermark=!settings.watermark;break;}settings.save();return true;}}return super.mouseClicked(x,y,button);}
+        @Override public boolean mouseClicked(Click click,boolean doubled){double x=click.x(),y=click.y();int button=click.button();if(button==0){int top=height/2-102;int i=((int)y-top)/23;if(i>=0&&i<10){switch(i){case 0:settings.hitParticles=!settings.hitParticles;break;case 1:settings.customHitboxes=!settings.customHitboxes;break;case 2:settings.customHand=!settings.customHand;break;case 3:settings.aspectRatio=!settings.aspectRatio;break;case 4:settings.fullBright=!settings.fullBright;break;case 5:settings.customCrosshair=!settings.customCrosshair;break;case 6:settings.targetHud=!settings.targetHud;break;case 7:settings.potionHud=!settings.potionHud;break;case 8:settings.keystrokes=!settings.keystrokes;break;case 9:settings.watermark=!settings.watermark;break;}settings.save();return true;}}return super.mouseClicked(click,doubled);}
         @Override public boolean shouldPause(){return false;}
     }
 }
