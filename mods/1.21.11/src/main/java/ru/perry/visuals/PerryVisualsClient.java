@@ -79,25 +79,25 @@ public class PerryVisualsClient implements ClientModInitializer {
             float anim=Math.min(1F,(System.currentTimeMillis()-openedAt)/180F); int l=left(),t=top();
             matrices.fill(0,0,width,height,0xCC0D0E12); matrices.fill(l,t,l+380,t+300,0xFF15171E); matrices.fill(l,t,l+380,t+3,0xFFFFCA28);
             matrices.drawCenteredTextWithShadow(textRenderer,"PERRY VISUALS",width/2,t+12,0xFFFFCA28);
-            for(int i=0;i<tabs.length;i++){int x=l+8+i*61; boolean active=i==tab; matrices.fill(x,t+37,x+58,t+58,active?0xFFFFCA28:0xFF242833); matrices.drawText(textRenderer,tabs[i],x+4,t+43,active?0xFF0D0E12:0xFFE6E6E6);}
-            String[] rows=names(); for(int i=0;i<rows.length;i++){int yy=t+75+i*25; boolean hover=mouseX>=l+12&&mouseX<=l+368&&mouseY>=yy-4&&mouseY<=yy+17; matrices.fill(l+10,yy-5,l+370,yy+17,hover?0xFF252A35:0xFF1B1E26); matrices.drawText(textRenderer,rows[i],l+18,yy,0xFFF1F1F1);
-                if(tab!=4&&tab!=5){boolean on=value(i);matrices.drawText(textRenderer,on?"ON":"OFF",l+326,yy,on?0xFFFFCA28:0xFF858585);} }
-            if(tab==0){matrices.drawText(textRenderer,"Hand scale",l+18,t+263,0xFFFFCA28); matrices.drawText(textRenderer,String.format("%.2f",settings.handScale),l+326,t+263,0xFFFFFFFF);drawSlider(matrices,l+125,t+263,settings.handScale,0.45F,1.5F);matrices.drawText(textRenderer,"Particle intensity",l+18,t+281,0xFFFFCA28);drawSlider(matrices,l+125,t+281,settings.particleIntensity,0.2F,2.0F);}
-            if(tab==5){matrices.fill(l+15,t+135,l+365,t+160,0xFF0D0E12);matrices.drawText(textRenderer,(editingNickname?"> ":"")+nickname,l+22,t+143,0xFFFFFFFF);matrices.drawText(textRenderer,"Nickname is local offline identity",l+18,t+178,0xFFAAAAAA);if(applyMessage)matrices.drawText(textRenderer,"Applied (reconnect to server)",l+18,t+205,0xFFFFCA28);}
-            if(tab==4&&bindTarget>=0)matrices.drawText(textRenderer,"Press any key... (ESC cancels)",l+18,t+225,0xFFFFCA28);
+            for(int i=0;i<tabs.length;i++){int x=l+8+i*61; boolean active=i==tab; matrices.fill(x,t+37,x+58,t+58,active?0xFFFFCA28:0xFF242833); matrices.drawText(textRenderer,tabs[i],x+4,t+43,active?0xFF0D0E12:0xFFE6E6E6,true);}
+            String[] rows=names(); for(int i=0;i<rows.length;i++){int yy=t+75+i*25; boolean hover=mouseX>=l+12&&mouseX<=l+368&&mouseY>=yy-4&&mouseY<=yy+17; matrices.fill(l+10,yy-5,l+370,yy+17,hover?0xFF252A35:0xFF1B1E26); matrices.drawText(textRenderer,rows[i],l+18,yy,0xFFF1F1F1,true);
+                if(tab!=4&&tab!=5){boolean on=value(i);matrices.drawText(textRenderer,on?"ON":"OFF",l+326,yy,on?0xFFFFCA28:0xFF858585,true);} }
+            if(tab==0){matrices.drawText(textRenderer,"Hand scale",l+18,t+263,0xFFFFCA28,true); matrices.drawText(textRenderer,String.format("%.2f",settings.handScale),l+326,t+263,0xFFFFFFFF,true);drawSlider(matrices,l+125,t+263,settings.handScale,0.45F,1.5F);matrices.drawText(textRenderer,"Particle intensity",l+18,t+281,0xFFFFCA28,true);drawSlider(matrices,l+125,t+281,settings.particleIntensity,0.2F,2.0F);}
+            if(tab==5){matrices.fill(l+15,t+135,l+365,t+160,0xFF0D0E12);matrices.drawText(textRenderer,(editingNickname?"> ":"")+nickname,l+22,t+143,0xFFFFFFFF,true);matrices.drawText(textRenderer,"Nickname is local offline identity",l+18,t+178,0xFFAAAAAA,true);if(applyMessage)matrices.drawText(textRenderer,"Applied (reconnect to server)",l+18,t+205,0xFFFFCA28,true);}
+            if(tab==4&&bindTarget>=0)matrices.drawText(textRenderer,"Press any key... (ESC cancels)",l+18,t+225,0xFFFFCA28,true);
             super.render(matrices,mouseX,mouseY,delta);
         }
         private void fillBackground(DrawContext m,int x1,int y1,int x2,int y2,int color){m.fill(x1,y1,x2,y2,color);}
         private void drawSlider(DrawContext m,int x,int y,float v,float min,float max){int w=220;fillBackground(m,x,y+5,x+w,y+9,0xFF393E49);fillBackground(m,x,y+5,x+(int)(w*(v-min)/(max-min)),y+9,0xFFFFCA28);}
-        @Override public boolean mouseClicked(Click click,boolean doubled){double x=click.x(),y=click.y();int button=click.button();if(button!=0)return super.mouseClicked(x,y,button);int l=left(),t=top();if(y>=t+37&&y<=t+60){int idx=((int)x-l-8)/61;if(idx>=0&&idx<tabs.length){tab=idx;editingNickname=false;return true;}}
+        @Override public boolean mouseClicked(Click click,boolean doubled){double x=click.x(),y=click.y();int button=click.button();if(button!=0)return super.mouseClicked(click,doubled);int l=left(),t=top();if(y>=t+37&&y<=t+60){int idx=((int)x-l-8)/61;if(idx>=0&&idx<tabs.length){tab=idx;editingNickname=false;return true;}}
             if(tab==5&&y>=t+135&&y<=t+160){editingNickname=true;return true;} if(tab==5&&y>=t+165&&y<=t+194){if(!nickname.trim().isEmpty()){boolean ok=OfflineSessionSwitcher.apply(nickname.trim());applyMessage=ok;}return true;}
             if(tab==4){int idx=((int)y-(t+70))/25;if(idx>=1&&idx<=4){bindTarget=idx-1;return true;}return true;}
             if(tab==0&&y>=t+252){float v=Math.max(0,Math.min(1,(float)(x-(l+125))/220));if(y<t+275)settings.handScale=.45F+v*1.05F;else settings.particleIntensity=.2F+v*1.8F;settings.save();return true;}
             int idx=((int)y-(t+70))/25;if(idx>=0&&idx<names().length){toggle(idx);return true;}return super.mouseClicked(click,doubled);}
-        @Override public boolean charTyped(char c,int modifiers){if(tab==5&&editingNickname&&!Character.isISOControl(c)&&nickname.length()<16){nickname+=c;return true;}return super.charTyped(c,modifiers);}
-        @Override public boolean keyPressed(int keyCode,int scanCode,int modifiers){if(tab==5&&editingNickname){if(keyCode==GLFW.GLFW_KEY_BACKSPACE&&!nickname.isEmpty()){nickname=nickname.substring(0,nickname.length()-1);return true;}if(keyCode==GLFW.GLFW_KEY_ENTER){editingNickname=false;return true;}}
-            if(tab==4&&bindTarget>=0){if(keyCode==GLFW.GLFW_KEY_ESCAPE){bindTarget=-1;return true;}switch(bindTarget){case 0:settings.keyHitParticles=keyCode;break;case 1:settings.keyJumpCircles=keyCode;break;case 2:settings.keyFullBright=keyCode;break;case 3:settings.keyAutoSprint=keyCode;break;}settings.save();bindTarget=-1;return true;}return super.keyPressed(keyCode,scanCode,modifiers);}
-        @Override public boolean isPauseScreen(){return false;}
+        @Override public boolean charTyped(net.minecraft.client.input.CharInput input){int codepoint=input.codepoint();char c=(char)codepoint;if(tab==5&&editingNickname&&!Character.isISOControl(c)&&nickname.length()<16){nickname+=c;return true;}return super.charTyped(input);}
+        @Override public boolean keyPressed(net.minecraft.client.input.KeyInput input){int keyCode=input.key();if(tab==5&&editingNickname){if(keyCode==GLFW.GLFW_KEY_BACKSPACE&&!nickname.isEmpty()){nickname=nickname.substring(0,nickname.length()-1);return true;}if(keyCode==GLFW.GLFW_KEY_ENTER){editingNickname=false;return true;}}
+            if(tab==4&&bindTarget>=0){if(keyCode==GLFW.GLFW_KEY_ESCAPE){bindTarget=-1;return true;}switch(bindTarget){case 0:settings.keyHitParticles=keyCode;break;case 1:settings.keyJumpCircles=keyCode;break;case 2:settings.keyFullBright=keyCode;break;case 3:settings.keyAutoSprint=keyCode;break;}settings.save();bindTarget=-1;return true;}return super.keyPressed(input);}
+        @Override public boolean shouldPause(){return false;}
     }
 
 }
