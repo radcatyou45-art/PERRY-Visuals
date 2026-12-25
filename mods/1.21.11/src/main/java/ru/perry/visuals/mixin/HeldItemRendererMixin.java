@@ -19,6 +19,7 @@ public abstract class HeldItemRendererMixin {
         if (PerryVisualsClient.settings != null && PerryVisualsClient.settings.customHand) {
             float scale = Math.max(0.45F, Math.min(1.5F, PerryVisualsClient.settings.handScale));
             matrices.push();
+            matrices.translate(PerryVisualsClient.settings.handX, PerryVisualsClient.settings.handY, PerryVisualsClient.settings.handZ);
             matrices.scale(scale, scale, scale);
         }
     }

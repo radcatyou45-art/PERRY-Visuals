@@ -1,4 +1,4 @@
-﻿{
+{
   "required": true,
   "minVersion": "0.8",
   "package": "ru.perry.visuals.mixin",
@@ -7,6 +7,7 @@
     "EntityHitboxMixin",
     "HeldItemRendererMixin",
     "GameRendererAspectMixin",
+    "MinecraftClientSessionAccessor",
     "TitleScreenMixin"
   ],
   "injectors": {

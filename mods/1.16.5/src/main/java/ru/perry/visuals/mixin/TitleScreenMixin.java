@@ -1,5 +1,6 @@
 package ru.perry.visuals.mixin;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -17,10 +18,12 @@ public abstract class TitleScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("RETURN"))
     private void perry$addAccountButton(CallbackInfo ci) {
-        int centerX = this.width / 2;
-        int y = this.height / 4 + 48 + 72 + 12;
-        int x = centerX - 124;
-        this.addButton(new ButtonWidget(x, y, 20, 20, new LiteralText("P"), btn -> {
+        int x = 12;
+        int y = 12;
+        String nick = MinecraftClient.getInstance().getSession() != null ? MinecraftClient.getInstance().getSession().getUsername() : "Player";
+        String label = "* " + nick;
+        int w = Math.max(86, this.textRenderer.getWidth(label) + 14);
+        this.addButton(new ButtonWidget(x, y, w, 20, new LiteralText(label), btn -> {
             if (this.client != null) this.client.openScreen(new PerryAccountScreen((Screen)(Object)this));
         }));
     }

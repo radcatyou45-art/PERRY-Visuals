@@ -1,5 +1,6 @@
 package ru.perry.visuals.mixin;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -16,13 +17,14 @@ public abstract class TitleScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("RETURN"), remap = false)
     private void perry$addAccountButton(CallbackInfo ci) {
-        // Place a small square button near the bottom-left of the main button column,
-        // roughly where the language button sits in vanilla layouts.
-        int centerX = this.width / 2;
-        int y = this.height / 4 + 48 + 72 + 12; // same row as options/quit area
-        int x = centerX - 124; // left of the main buttons
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("P"), btn -> {
+        // Safe top-left corner: does not overlap language/accessibility/quit buttons.
+        int x = 12;
+        int y = 12;
+        String nick = MinecraftClient.getInstance().getSession() != null ? MinecraftClient.getInstance().getSession().getUsername() : "Игрок";
+        String label = "PERRY | " + nick;
+        int w = Math.max(86, this.textRenderer.getWidth(label) + 14);
+        this.addDrawableChild(ButtonWidget.builder(Text.literal(label), btn -> {
             if (this.client != null) this.client.setScreen(new PerryAccountScreen((Screen)(Object)this));
-        }).dimensions(x, y, 20, 20).build());
+        }).dimensions(x, y, w, 20).build());
     }
 }

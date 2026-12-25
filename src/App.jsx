@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Home, Layers3, Package, UserRound, Eye, Activity, Wrench, Settings,
   Play, ChevronDown, ChevronRight, Plus, Clock3, Newspaper, Wifi, ShieldCheck,
@@ -172,7 +172,7 @@ function Sidebar({ active, onChange }) {
         <PerryMascot className="sidebar-mascot" />
         <div className="art-copy"><b>AGENT PERRY</b><span>ЧЁРНО-ЗОЛОТОЙ СТИЛЬ</span></div>
       </div>
-      <div className="sidebar-bottom"><span className="online-dot" /> Сеть активна <span className="version-label">v1.3.1</span></div>
+      <div className="sidebar-bottom"><span className="online-dot" /> Сеть активна <span className="version-label">v1.3.2</span></div>
     </aside>
   );
 }
@@ -298,6 +298,16 @@ function RightPanel({ onNavigate, account }) {
           <span className="ready-icon"><ShieldCheck size={16} /></span>
           <div><b>{account ? "Готов к игре" : "Добавь аккаунт"}</b><small>{account ? "Offline-аккаунт выбран" : "Нужен ник для запуска"}</small></div>
           <span className="online-dot" />
+        </div>
+      </div>
+      <div className="ad-card panel">
+        <div className="ad-badge">РЕКЛАМА</div>
+        <div className="ad-glow" />
+        <h3>Здесь могла быть реклама<br /><span>твоего сервера!</span></h3>
+        <p>Пиши в Telegram для размещения.</p>
+        <div className="ad-actions">
+          <button className="ad-tg" onClick={() => window.open('https://t.me/suvik0','_blank')}>@suvik0 <ExternalLink size={13} /></button>
+          <button className="ad-copy" onClick={async(e)=>{ try{ await navigator.clipboard.writeText('@suvik0'); const el=e.currentTarget; const prev=el.textContent; el.textContent='Скопировано!'; setTimeout(()=>{el.textContent=prev;},1500); }catch{} }}>Копировать</button>
         </div>
       </div>
       <div className="promo-card panel">

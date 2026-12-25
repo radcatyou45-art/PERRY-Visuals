@@ -241,3 +241,17 @@ button:not(:disabled):hover { filter:brightness(1.06); }
 @media (max-width: 1200px) {
   .hero-mascot { display:none; }
 }
+
+/* ad card */
+.ad-card { position:relative; padding:14px; border:1px solid rgba(255,202,40,.35); border-radius:12px; background: radial-gradient(ellipse at 85% 20%, rgba(255,202,40,.16), transparent 45%), linear-gradient(160deg,#1d1a12,#14161c 65%); overflow:hidden; box-shadow:0 0 0 1px rgba(255,202,40,.08), 0 12px 30px rgba(0,0,0,.25); }
+.ad-card:hover { box-shadow:0 0 0 1px rgba(255,202,40,.22), 0 0 28px rgba(255,202,40,.08), 0 16px 36px rgba(0,0,0,.28); transform: translateY(-2px); }
+.ad-badge { display:inline-flex; font-size:7px; letter-spacing:1.4px; font-weight:900; color:#1a1508; background:#FFCA28; padding:4px 7px; border-radius:5px; margin-bottom:10px; }
+.ad-glow { position:absolute; right:-20px; top:-20px; width:120px; height:120px; background:rgba(255,202,40,.14); filter:blur(30px); border-radius:50%; pointer-events:none; }
+.ad-card h3 { margin:0 0 6px; font-size:14px; line-height:1.25; color:#f3f3f3; position:relative; }
+.ad-card h3 span { color:#FFCA28; }
+.ad-card p { margin:0 0 12px; font-size:9px; color:#9aa0ab; position:relative; }
+.ad-actions { display:flex; gap:8px; align-items:center; position:relative; }
+.ad-tg { border:1px solid rgba(255,202,40,.4); background:rgba(255,202,40,.1); color:#FFCA28; padding:8px 10px; border-radius:8px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+.ad-tg:hover { background:rgba(255,202,40,.18); box-shadow:0 0 18px rgba(255,202,40,.12); }
+.ad-copy { border:1px solid #343944; background:#171a21; color:#cfd3dc; padding:8px 10px; border-radius:8px; font-size:9px; font-weight:700; cursor:pointer; min-width:86px; }
+.ad-copy:hover { border-color:#5a4a22; color:#fff; }

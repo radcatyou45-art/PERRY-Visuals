@@ -39,6 +39,7 @@ public class PerryAccountScreen extends Screen {
         nickField.setText(current);
         addSelectableChild(nickField);
         setInitialFocus(nickField);
+        nickField.setFocused(true);
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Применить"), btn -> applyNick())
                 .dimensions(l + 20, t + panelH - 44, panelW - 40, 24)

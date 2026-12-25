@@ -26,6 +26,7 @@ public class PerryAccountScreen extends Screen {
         nickField.setMaxLength(16); nickField.setPlaceholder(Text.literal("Введите офлайн-ник"));
         String current = MinecraftClient.getInstance().getSession() != null ? MinecraftClient.getInstance().getSession().getUsername() : "";
         nickField.setText(current); addSelectableChild(nickField); setInitialFocus(nickField);
+        nickField.setFocused(true);
         addDrawableChild(ButtonWidget.builder(Text.literal("Применить"), btn -> applyNick()).dimensions(l + 20, t + panelH - 44, panelW - 40, 24).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Назад"), btn -> close()).dimensions(l + panelW - 70, t + 10, 54, 18).build());
     }
