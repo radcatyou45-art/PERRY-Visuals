@@ -117,7 +117,10 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "release/PERRY-Visuals-Setup.exe")) { throw "Installer was not generated." }
-          if (-not (Test-Path "release/latest.yml")) { throw "electron-builder did not generate release/latest.yml. Check the GitHub publish configuration." }
+          if (-not (Test-Path "release/latest.yml")) { throw "electron-builder did not generate release/latest.yml. The GitHub publish provider in package.json is required for update metadata." }
+          $yml = Get-Content "release/latest.yml" -Raw
+          if ($yml -notmatch 'PERRY-Visuals-Setup\.exe') { throw "latest.yml does not reference PERRY-Visuals-Setup.exe." }
+          if (-not (Test-Path "release/PERRY-Visuals-Setup.exe.blockmap")) { throw "electron-builder did not generate the NSIS blockmap." }
           Write-Host "Installer and latest.yml are ready for GitHub Releases."
       - name: Publish installer and mod JARs to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -128,6 +131,7 @@ jobs:
           generate_release_notes: true
           files: |
             release/PERRY-Visuals-Setup.exe
+            release/PERRY-Visuals-Setup.exe.blockmap
             release/latest.yml
             resources/mods/1.16.5/PERRY-Visuals-1.16.5.jar
             resources/mods/1.21.4/PERRY-Visuals-1.21.4.jar
