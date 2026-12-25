@@ -1,4 +1,4 @@
-﻿package ru.perry.visuals.mixin;
+package ru.perry.visuals.mixin;
 
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -21,7 +21,7 @@ public abstract class TitleScreenMixin extends Screen {
         int centerX = this.width / 2;
         int y = this.height / 4 + 48 + 72 + 12; // same row as options/quit area
         int x = centerX - 124; // left of the main buttons
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("👤"), btn -> {
+        this.addDrawableChild(ButtonWidget.builder(Text.literal("P"), btn -> {
             if (this.client != null) this.client.setScreen(new PerryAccountScreen((Screen)(Object)this));
         }).dimensions(x, y, 20, 20).build());
     }

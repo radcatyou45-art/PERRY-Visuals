@@ -1,4 +1,4 @@
-﻿package ru.perry.visuals.mixin;
+package ru.perry.visuals.mixin;
 
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;

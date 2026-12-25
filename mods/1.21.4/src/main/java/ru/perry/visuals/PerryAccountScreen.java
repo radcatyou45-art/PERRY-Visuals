@@ -1,4 +1,4 @@
-﻿package ru.perry.visuals;
+package ru.perry.visuals;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
