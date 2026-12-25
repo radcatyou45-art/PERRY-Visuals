@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -58,7 +59,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             int w = MC.textRenderer.getWidth(label); int cx = MC.getWindow().getScaledWidth()/2 - w/2; int cy = MC.getWindow().getScaledHeight()/2 + 24;
             fillRound(matrices, cx-6, cy-4, cx+w+6, cy+12, 5, 0xAA15171E); MC.textRenderer.drawWithShadow(matrices, label, cx, cy, 0xFFFFCA28);
         }
-        if (settings.customCrosshair) { int cx = MC.getWindow().getScaledWidth()/2, cy = MC.getWindow().getScaledHeight()/2; fill(matrices,cx-4,cy,cx+5,cy+1,0xFFFFCA28); fill(matrices,cx,cy-4,cx+1,cy+5,0xFFFFCA28); }
+        if (settings.customCrosshair) { int cx = MC.getWindow().getScaledWidth()/2, cy = MC.getWindow().getScaledHeight()/2; DrawableHelper.fill(matrices,cx-4,cy,cx+5,cy+1,0xFFFFCA28); DrawableHelper.fill(matrices,cx,cy-4,cx+1,cy+5,0xFFFFCA28); }
     }
 
     public static class Settings {
@@ -68,7 +69,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         public List<String> recentNicks = new ArrayList<>();
         static Settings load(){ try{ if(Files.exists(CONFIG)){ Settings s=GSON.fromJson(new String(Files.readAllBytes(CONFIG)),Settings.class); if(s!=null){ if(s.recentNicks==null)s.recentNicks=new ArrayList<>(); return s;} } }catch(Exception ignored){} return new Settings(); }
         void save(){ try{Files.createDirectories(CONFIG.getParent()); Files.write(CONFIG,GSON.toJson(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(IOException ignored){} }
-        void rememberNick(String nick){ if(nick==null||nick.isBlank())return; recentNicks.removeIf(n->n.equalsIgnoreCase(nick)); recentNicks.add(0,nick); if(recentNicks.size()>8) recentNicks=new ArrayList<>(recentNicks.subList(0,8)); save(); }
+        void rememberNick(String nick){ if(nick==null||nick.trim().isEmpty())return; recentNicks.removeIf(n->n.equalsIgnoreCase(nick)); recentNicks.add(0,nick); if(recentNicks.size()>8) recentNicks=new ArrayList<>(recentNicks.subList(0,8)); save(); }
     }
 
     static class Module { final String name,desc,tab; final List<Opt> opts=new ArrayList<>(); Module(String tab,String name,String desc){this.tab=tab;this.name=name;this.desc=desc;} Module slider(String key,String label,float min,float max){opts.add(new Opt(key,label,min,max));return this;} }
@@ -97,11 +98,11 @@ public class PerryVisualsClient implements ClientModInitializer {
     static void setBind(String name,int key){ switch(name){case"Hit Particles":settings.keyHitParticles=key;break;case"Jump Circles":settings.keyJumpCircles=key;break;case"Full Bright":settings.keyFullBright=key;break;case"Auto Sprint":settings.keyAutoSprint=key;break;default:return;} settings.save(); }
     static float getOpt(String key){ switch(key){case"particleIntensity":return settings.particleIntensity;case"hitboxScale":return settings.hitboxScale;case"handScale":return settings.handScale;case"aspectRatioValue":return settings.aspectRatioValue;default:return 1f;} }
     static void setOpt(String key,float v){ switch(key){case"particleIntensity":settings.particleIntensity=v;break;case"hitboxScale":settings.hitboxScale=v;break;case"handScale":settings.handScale=v;break;case"aspectRatioValue":settings.aspectRatioValue=v;break;} settings.save(); }
-    static String keyName(int key){ if(key<=0) return "Нет"; String n=GLFW.glfwGetKeyName(key,0); if(n!=null&&!n.isBlank()) return n.toUpperCase(); switch(key){case GLFW.GLFW_KEY_LEFT_SHIFT:return "LSHIFT";case GLFW.GLFW_KEY_RIGHT_SHIFT:return "RSHIFT";case GLFW.GLFW_KEY_LEFT_CONTROL:return "LCTRL";case GLFW.GLFW_KEY_RIGHT_CONTROL:return "RCTRL";case GLFW.GLFW_KEY_LEFT_ALT:return "LALT";case GLFW.GLFW_KEY_RIGHT_ALT:return "RALT";case GLFW.GLFW_KEY_SPACE:return "SPACE";case GLFW.GLFW_KEY_TAB:return "TAB";default:return "#"+key;} }
+    static String keyName(int key){ if(key<=0) return "Нет"; String n=GLFW.glfwGetKeyName(key,0); if(n!=null&&!n.trim().isEmpty()) return n.toUpperCase(); switch(key){case GLFW.GLFW_KEY_LEFT_SHIFT:return "LSHIFT";case GLFW.GLFW_KEY_RIGHT_SHIFT:return "RSHIFT";case GLFW.GLFW_KEY_LEFT_CONTROL:return "LCTRL";case GLFW.GLFW_KEY_RIGHT_CONTROL:return "RCTRL";case GLFW.GLFW_KEY_LEFT_ALT:return "LALT";case GLFW.GLFW_KEY_RIGHT_ALT:return "RALT";case GLFW.GLFW_KEY_SPACE:return "SPACE";case GLFW.GLFW_KEY_TAB:return "TAB";default:return "#"+key;} }
 
     static void fillRound(MatrixStack m,int x1,int y1,int x2,int y2,int r,int color){
-        fill(m,x1+r,y1,x2-r,y2,color); fill(m,x1,y1+r,x1+r,y2-r,color); fill(m,x2-r,y1+r,x2,y2-r,color);
-        int rr=Math.max(1,r); for(int i=0;i<rr;i++){ int w=(int)Math.round(rr-Math.sqrt((double)rr*rr-(double)(rr-i-1)*(rr-i-1))); fill(m,x1+w,y1+i,x1+rr,y1+i+1,color); fill(m,x2-rr,y1+i,x2-w,y1+i+1,color); fill(m,x1+w,y2-i-1,x1+rr,y2-i,color); fill(m,x2-rr,y2-i-1,x2-w,y2-i,color); }
+        DrawableHelper.fill(m,x1+r,y1,x2-r,y2,color); DrawableHelper.fill(m,x1,y1+r,x1+r,y2-r,color); DrawableHelper.fill(m,x2-r,y1+r,x2,y2-r,color);
+        int rr=Math.max(1,r); for(int i=0;i<rr;i++){ int w=(int)Math.round(rr-Math.sqrt((double)rr*rr-(double)(rr-i-1)*(rr-i-1))); DrawableHelper.fill(m,x1+w,y1+i,x1+rr,y1+i+1,color); DrawableHelper.fill(m,x2-rr,y1+i,x2-w,y1+i+1,color); DrawableHelper.fill(m,x1+w,y2-i-1,x1+rr,y2-i,color); DrawableHelper.fill(m,x2-rr,y2-i-1,x2-w,y2-i,color); }
     }
     static void fillRoundBorder(MatrixStack m,int x1,int y1,int x2,int y2,int r,int fillC,int border){ fillRound(m,x1-1,y1-1,x2+1,y2+1,r+1,border); fillRound(m,x1,y1,x2,y2,r,fillC); }
     static boolean in(double mx,double my,int x1,int y1,int x2,int y2){ return mx>=x1&&mx<=x2&&my>=y1&&my<=y2; }
@@ -112,7 +113,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         private int panelW(){ return Math.min(520,this.width-40); } private int panelH(){ return Math.min(360,this.height-40); } private int left(){ return (this.width-panelW())/2; } private int top(){ return (this.height-panelH())/2; }
         @Override public void render(MatrixStack matrices,int mouseX,int mouseY,float delta){
             int l=left(),t=top(),w=panelW(),h=panelH();
-            fill(matrices,0,0,this.width,this.height,0xAA090A0D);
+            DrawableHelper.fill(matrices,0,0,this.width,this.height,0xAA090A0D);
             float time=(System.currentTimeMillis()-openedAt)/1000f;
             for(Bubble b:bubbles){ float by=(b.y-time*b.speed)%1f; if(by<0)by+=1f; float bx=b.x+(float)Math.sin(time*0.6+b.y*10)*0.015f; int px=l+(int)(bx*w); int py=t+(int)(by*h); int alpha=(int)(b.a*255); fillRound(matrices,px-(int)b.r,py-(int)b.r,px+(int)b.r,py+(int)b.r,(int)b.r,(alpha<<24)|0x12FFCA28); }
             fillRound(matrices,l,t,l+w,t+h,14,0xF215171E); fillRound(matrices,l,t,l+w,t+4,2,0xFFFFCA28);

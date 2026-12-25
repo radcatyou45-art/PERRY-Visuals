@@ -14,7 +14,7 @@ import ru.perry.visuals.PerryAccountScreen;
 public abstract class TitleScreenMixin extends Screen {
     protected TitleScreenMixin(Text title) { super(title); }
 
-    @Inject(method = "init", at = @At("RETURN"))
+    @Inject(method = "init", at = @At("RETURN"), remap = false)
     private void perry$addAccountButton(CallbackInfo ci) {
         // Place a small square button near the bottom-left of the main button column,
         // roughly where the language button sits in vanilla layouts.
