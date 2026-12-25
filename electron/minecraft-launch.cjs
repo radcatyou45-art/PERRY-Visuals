@@ -1,4 +1,4 @@
-const fs = require('node:fs');
+﻿const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
@@ -12,16 +12,15 @@ const SUPPORTED = new Set(['1.16.5', '1.21.4', '1.21.11']);
 const FABRIC_META = 'https://meta.fabricmc.net';
 const MOJANG_VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const INSTALLER_DIR = path.join(os.homedir(), '.perryvisuals', 'cache');
-const LAUNCHER_CONFIG = path.join(os.homedir(), '.perryvisuals', 'launcher_config.json');
 
 function resolveManualJavaPath(requestedPath) {
   const candidate = String(requestedPath || '').trim();
   if (!candidate) return null;
   if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
-    throw new Error(`Указанный путь к Java не существует или не является файлом: ${candidate}`);
+    throw new Error(`Указанный путь к Java не найден или не является файлом: ${candidate}`);
   }
   if (!['javaw.exe', 'java.exe'].includes(path.basename(candidate).toLowerCase())) {
-    throw new Error('Укажите полный путь именно к javaw.exe (или java.exe).');
+    throw new Error('Укажите полный путь к javaw.exe (или java.exe).');
   }
   return candidate;
 }
@@ -49,7 +48,7 @@ function buildLaunchError(message, output, latestLog) {
   const parts = [message];
   if (output) parts.push(`\n--- Вывод Java / Fabric ---\n${output.slice(-30000)}`);
   if (latestLog) parts.push(`\n--- logs/latest.log ---\n${latestLog.slice(-24000)}`);
-  if (!output && !latestLog) parts.push('\nJava не вернула подробный stderr. Проверьте, что указана совместимая Java и что файлы игры доступны.');
+  if (!output && !latestLog) parts.push('\nJava не вернула подробный stderr. Проверьте, что выбрана подходящая Java и что файлы игры целые.');
   return new Error(parts.join('\n'));
 }
 
@@ -70,18 +69,14 @@ async function writeJsonAtomic(destination, value) {
   await fs.promises.rename(temp, destination);
 }
 
-/**
- * Install Mojang's official vanilla version metadata and client JAR.
- * Fabric's profile inherits this version; MCLC reads downloads.client from it.
- */
 async function ensureVanillaVersion(root, mcVersion, onProgress = () => {}) {
-  onProgress({ stage: 'vanilla', percent: 42, message: `Проверяем ванильный Minecraft ${mcVersion}…` });
+  onProgress({ stage: 'vanilla', percent: 42, message: `Проверка ванильного Minecraft ${mcVersion}...` });
   const manifest = await getJson(MOJANG_VERSION_MANIFEST);
   const manifestEntry = manifest.versions?.find(entry => entry.id === mcVersion && entry.type === 'release');
-  if (!manifestEntry?.url) throw new Error(`Minecraft ${mcVersion} отсутствует в официальном version_manifest_v2.json Mojang.`);
+  if (!manifestEntry?.url) throw new Error(`Minecraft ${mcVersion} не найден в официальном version_manifest_v2.json Mojang.`);
 
   const versionInfo = await getJson(manifestEntry.url);
-  if (versionInfo.id !== mcVersion) throw new Error(`Mojang вернул метаданные версии ${versionInfo.id}, ожидалась ${mcVersion}.`);
+  if (versionInfo.id !== mcVersion) throw new Error(`Mojang вернул неверную версию ${versionInfo.id}, ожидалась ${mcVersion}.`);
   const client = versionInfo.downloads?.client;
   if (!client?.url || !client?.sha1) {
     throw new Error(`В официальном JSON Minecraft ${mcVersion} отсутствует downloads.client.url или downloads.client.sha1.`);
@@ -91,17 +86,16 @@ async function ensureVanillaVersion(root, mcVersion, onProgress = () => {}) {
   const versionJsonPath = path.join(versionDir, `${mcVersion}.json`);
   const clientJarPath = path.join(versionDir, `${mcVersion}.jar`);
   await fs.promises.mkdir(versionDir, { recursive: true });
-  // Always refresh this small metadata file so downloads.client is guaranteed to exist.
   await writeJsonAtomic(versionJsonPath, versionInfo);
 
   let validJar = false;
   try {
     const existing = await fs.promises.readFile(clientJarPath);
     validJar = sha1(existing).toLowerCase() === String(client.sha1).toLowerCase();
-  } catch { /* Missing or unreadable client JAR: download it below. */ }
+  } catch { /* download below */ }
 
   if (!validJar) {
-    onProgress({ stage: 'vanilla', percent: 48, message: `Скачиваем клиент Minecraft ${mcVersion}…` });
+    onProgress({ stage: 'vanilla', percent: 48, message: `Скачивание клиента Minecraft ${mcVersion}...` });
     const response = await fetch(client.url, { signal: AbortSignal.timeout(180000) });
     if (!response.ok) throw new Error(`Не удалось скачать клиент Minecraft ${mcVersion}: HTTP ${response.status}.`);
     const bytes = Buffer.from(await response.arrayBuffer());
@@ -114,7 +108,6 @@ async function ensureVanillaVersion(root, mcVersion, onProgress = () => {}) {
     await fs.promises.rename(tempJar, clientJarPath);
   }
 
-  // Final sanity check: the exact vanilla JSON MCLC resolves must expose downloads.client.
   const savedInfo = JSON.parse(await fs.promises.readFile(versionJsonPath, 'utf8'));
   if (savedInfo.id !== mcVersion || !savedInfo.downloads?.client?.url) {
     throw new Error(`Не удалось подготовить корректный ванильный профиль Minecraft ${mcVersion}.`);
@@ -160,7 +153,6 @@ async function ensureFabric(root, mcVersion, javaPath) {
     if (!fs.existsSync(installerPath)) {
       await downloadFile(`https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installer.version}/fabric-installer-${installer.version}.jar`, installerPath);
     }
-    // Do not pass -noprofile: the installer must create the version JSON consumed by MCLC.
     await runInstaller(javaPath, installerPath, ['client', '-dir', root, '-mcversion', mcVersion, '-loader', loaderVersion]);
   }
 
@@ -171,7 +163,6 @@ async function ensureFabric(root, mcVersion, javaPath) {
   let profile;
   try { profile = JSON.parse(await fs.promises.readFile(profileFile, 'utf8')); }
   catch (error) { throw new Error(`Не удалось прочитать профиль Fabric ${profileId}: ${error.message}`); }
-  // Keep the installed Fabric profile, but make its parent version explicit and correct.
   if (profile.inheritsFrom !== mcVersion) {
     profile.inheritsFrom = mcVersion;
     await writeJsonAtomic(profileFile, profile);
@@ -182,7 +173,7 @@ async function ensureFabric(root, mcVersion, javaPath) {
   return { profileId, loaderVersion, profileFile };
 }
 
-async function launchMinecraft({ version, username = 'Player', javaPath = '', memory = 4096, gameDirectory = '', onProgress = () => {}, onLog = () => {}, onExitError = () => {} }) {
+async function launchMinecraft({ version, username = 'Player', javaPath = '', memory = 4096, gameDirectory = '', onProgress = () => {}, onLog = () => {}, onExitError = () => {}, onExit = () => {} }) {
   if (!SUPPORTED.has(version)) throw new Error(`Minecraft ${version} не поддерживается.`);
   const safeUsername = String(username).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'Player';
   const home = os.homedir();
@@ -190,36 +181,32 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
   const gameRoot = gameDirectory ? path.join(gameDirectory, version) : path.join(base, 'game', version);
   await fs.promises.mkdir(gameRoot, { recursive: true });
 
-  // Prefer an explicitly configured Java; otherwise install the matching portable Temurin JRE.
   const manualJavaPath = resolveManualJavaPath(javaPath);
   let runtime;
   if (manualJavaPath) {
     runtime = { javawPath: manualJavaPath, javaPath: getConsoleJavaPath(manualJavaPath), major: version === '1.16.5' ? 8 : 21 };
-    onProgress({ stage: 'java', percent: 18, message: 'Используем Java из настроек…' });
+    onProgress({ stage: 'java', percent: 18, message: 'Используется указанная Java...' });
   } else {
     runtime = await ensureJavaForMinecraft(version, onProgress);
   }
   const selectedJavaPath = runtime.javawPath;
   const installerJavaPath = runtime.javaPath || getConsoleJavaPath(selectedJavaPath);
 
-  // Sync and verify the published JAR before touching the game's mods directory.
-  onProgress({ stage: 'mod', percent: 20, message: 'Проверяем мод PERRY Visuals…' });
+  onProgress({ stage: 'mod', percent: 20, message: 'Проверка мода PERRY Visuals...' });
   const synced = await syncModForVersion(version, home);
-  onProgress({ stage: 'fabric', percent: 35, message: 'Проверяем Fabric…' });
+  onProgress({ stage: 'fabric', percent: 35, message: 'Проверка Fabric...' });
   if (!synced.filePath || !fs.existsSync(synced.filePath)) {
-    throw new Error(`Для Minecraft ${version} нет опубликованного мода PERRY Visuals. Игра не запущена.`);
+    throw new Error(`Для Minecraft ${version} нет готового мода PERRY Visuals. Мод не найден.`);
   }
 
-  // MCLC expects the vanilla parent JSON (including downloads.client) to exist before loading Fabric.
   await ensureVanillaVersion(gameRoot, version, onProgress);
   const fabric = await ensureFabric(gameRoot, version, installerJavaPath);
-  onProgress({ stage: 'files', percent: 62, message: 'Подготавливаем игровые файлы…' });
+  onProgress({ stage: 'files', percent: 62, message: 'Подготовка файлов игры...' });
   const modsDir = path.join(gameRoot, 'mods');
   await fs.promises.mkdir(modsDir, { recursive: true });
   const installedJar = path.join(modsDir, path.basename(synced.filePath));
   await fs.promises.copyFile(synced.filePath, installedJar);
 
-  // Install verified, version-matched optimization mods from Modrinth.
   const optimized = await prepareOptimizationMods(version, modsDir, onProgress);
   console.log(`[PERRY FPS] Installed ${optimized.count} optimization/dependency mods for ${version}.`);
 
@@ -239,7 +226,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     const total = Number(progress?.total) || 0;
     const current = Number(progress?.loaded) || 0;
     const percent = total > 0 ? Math.min(98, 86 + Math.round(current / total * 12)) : 88;
-    onProgress({ stage: 'download', percent, message: progress?.type || 'Загрузка файлов Minecraft…' });
+    onProgress({ stage: 'download', percent, message: progress?.type || 'Загрузка файлов Minecraft...' });
   });
   const authorization = await Authenticator.getAuth(safeUsername);
   const options = {
@@ -256,7 +243,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     ]
   };
 
-  onProgress({ stage: 'launch', percent: 85, message: 'Запускаем Minecraft…' });
+  onProgress({ stage: 'launch', percent: 85, message: 'Запуск Minecraft...' });
   let child;
   try {
     child = await launcher.launch(options);
@@ -266,7 +253,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
   }
   if (!child || typeof child.once !== 'function') {
     const latestLog = await readLatestLog(gameRoot);
-    throw buildLaunchError('minecraft-launcher-core не вернул процесс Minecraft. Проверьте выбранную Java и параметры запуска.', logBuffer.join('\n'), latestLog);
+    throw buildLaunchError('minecraft-launcher-core не вернул процесс Minecraft. Проверьте выбранную Java и целостность файлов.', logBuffer.join('\n'), latestLog);
   }
 
   child.stdout?.on('data', chunk => appendLog(chunk.toString()));
@@ -274,7 +261,9 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
   child.once('error', async error => {
     appendLog(`Ошибка процесса Java: ${error.message}`);
     const latestLog = await readLatestLog(gameRoot);
-    onExitError(buildLaunchError(`Ошибка процесса Minecraft: ${error.message}`, logBuffer.join('\n'), latestLog).message);
+    const msg = buildLaunchError(`Ошибка запуска Minecraft: ${error.message}`, logBuffer.join('\n'), latestLog).message;
+    onExitError(msg);
+    onExit({ code: 1, error: msg });
   });
   child.once('close', async code => {
     if (code !== 0) {
@@ -283,6 +272,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
       console.error(detail);
       onExitError(detail);
     }
+    onExit({ code: code ?? 0 });
   });
   onProgress({ stage: 'done', percent: 100, message: 'Minecraft запущен.' });
 
@@ -291,7 +281,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     loaderVersion: fabric.loaderVersion, modVersion: synced.modVersion,
     gameRoot, javaPath: selectedJavaPath, javaMajor: runtime.major,
     optimizationMods: optimized.installed,
-    message: `Minecraft ${version} запущен через Fabric с Java ${runtime.major}.`
+    message: `Minecraft ${version} запущен через Fabric и Java ${runtime.major}.`
   };
 }
 

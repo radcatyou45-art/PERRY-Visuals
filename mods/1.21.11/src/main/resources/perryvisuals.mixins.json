@@ -1,4 +1,4 @@
-{
+﻿{
   "required": true,
   "minVersion": "0.8",
   "package": "ru.perry.visuals.mixin",
@@ -6,10 +6,12 @@
   "client": [
     "EntityHitboxMixin",
     "HeldItemRendererMixin",
-    "GameRendererAspectMixin"
+    "GameRendererAspectMixin",
+    "TitleScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "refmap": "perryvisuals.refmap.json"
 }
+

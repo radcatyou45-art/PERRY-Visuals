@@ -1,6 +1,7 @@
-const { contextBridge, ipcRenderer } = require('electron');
+﻿const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('perryDesktop', {
-  platform: process.platform, appName: 'PERRY Visuals',
+  platform: process.platform,
+  appName: 'PERRY Visuals',
   syncModForVersion: version => ipcRenderer.invoke('perry:sync-mod', version),
   launchMinecraft: options => ipcRenderer.invoke('perry:launch-minecraft', options),
   getAccounts: () => ipcRenderer.invoke('perry:get-accounts'),
@@ -17,13 +18,10 @@ contextBridge.exposeInMainWorld('perryDesktop', {
   importFiles: (version, kind, files) => ipcRenderer.invoke('perry:import-files', version, kind, files),
   listFiles: (version, kind) => ipcRenderer.invoke('perry:list-files', version, kind),
   installUpdate: () => ipcRenderer.invoke('perry:install-update'),
-  onUpdateStatus: callback => {
-    const listener = (_event, data) => callback(data);
-    ipcRenderer.on('perry:update-status', listener);
-    return () => ipcRenderer.removeListener('perry:update-status', listener);
-  },
-  onProgress: callback => { const listener = (_event, data) => callback(data); ipcRenderer.on('perry:progress', listener); return () => ipcRenderer.removeListener('perry:progress', listener); },
-  onJavaProgress: callback => { const listener = (_event, data) => callback(data); ipcRenderer.on('perry:java-progress', listener); return () => ipcRenderer.removeListener('perry:java-progress', listener); },
-  onLaunchLog: callback => { const listener = (_event, data) => callback(data); ipcRenderer.on('perry:launch-log', listener); return () => ipcRenderer.removeListener('perry:launch-log', listener); },
-  onLaunchError: callback => { const listener = (_event, data) => callback(data); ipcRenderer.on('perry:launch-error', listener); return () => ipcRenderer.removeListener('perry:launch-error', listener); }
+  onUpdateStatus: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:update-status', l); return () => ipcRenderer.removeListener('perry:update-status', l); },
+  onProgress: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:progress', l); return () => ipcRenderer.removeListener('perry:progress', l); },
+  onJavaProgress: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:java-progress', l); return () => ipcRenderer.removeListener('perry:java-progress', l); },
+  onLaunchLog: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:launch-log', l); return () => ipcRenderer.removeListener('perry:launch-log', l); },
+  onLaunchError: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:launch-error', l); return () => ipcRenderer.removeListener('perry:launch-error', l); },
+  onLaunchState: callback => { const l = (_e, d) => callback(d); ipcRenderer.on('perry:launch-state', l); return () => ipcRenderer.removeListener('perry:launch-state', l); }
 });
