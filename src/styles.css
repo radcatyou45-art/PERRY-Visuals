@@ -255,3 +255,5 @@ button:not(:disabled):hover { filter:brightness(1.06); }
 .ad-tg:hover { background:rgba(255,202,40,.18); box-shadow:0 0 18px rgba(255,202,40,.12); }
 .ad-copy { border:1px solid #343944; background:#171a21; color:#cfd3dc; padding:8px 10px; border-radius:8px; font-size:9px; font-weight:700; cursor:pointer; min-width:86px; }
 .ad-copy:hover { border-color:#5a4a22; color:#fff; }
+
+.ad-copy.copied { color:#7BE38A; border-color:rgba(123,227,138,.55); background:rgba(123,227,138,.08); }

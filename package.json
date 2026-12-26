@@ -1,6 +1,6 @@
-﻿{
+{
     "name":  "perry-visuals",
-    "version":  "1.3.2",
+    "version":  "1.3.3",
     "private":  true,
     "description":  "PERRY Visuals Minecraft launcher UI",
     "main":  "electron/main.cjs",
@@ -9,7 +9,8 @@
                     "build":  "vite build",
                     "start":  "electron .",
                     "dist":  "npm run build \u0026\u0026 electron-builder",
-                    "build:exe":  "npm run build \u0026\u0026 electron-builder --win nsis"
+                    "build:exe":  "npm run build \u0026\u0026 electron-builder --win nsis",
+                    "build:mac":  "npm run build \u0026\u0026 electron-builder --mac dmg zip"
                 },
     "dependencies":  {
                          "lucide-react":  "^0.468.0",
@@ -79,7 +80,23 @@
                                   }
                               ],
                   "mac":  {
-                              "icon":  "build/icon.png"
+                              "target":  [
+                                             {
+                                                 "target":  "dmg",
+                                                 "arch":  [
+                                                              "universal"
+                                                          ]
+                                             },
+                                             {
+                                                 "target":  "zip",
+                                                 "arch":  [
+                                                              "universal"
+                                                          ]
+                                             }
+                                         ],
+                              "icon":  "build/icon.icns",
+                              "category":  "public.app-category.games",
+                              "artifactName":  "PERRY-Visuals-${version}-${arch}.${ext}"
                           },
                   "linux":  {
                                 "icon":  "build/icon.png"

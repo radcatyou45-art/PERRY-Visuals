@@ -8,35 +8,56 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.client.network.ServerAddress;
+import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.particle.DustParticleEffect;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
-/** PERRY Visuals — black & gold visual client with smooth ClickGUI and working modules. */
+/** PERRY Visuals - black & gold visual client with smooth ClickGUI and working modules. */
 public class PerryVisualsClient implements ClientModInitializer {
     static final MinecraftClient MC = MinecraftClient.getInstance();
     static final Gson GSON = new GsonBuilder().create();
@@ -48,6 +69,9 @@ public class PerryVisualsClient implements ClientModInitializer {
         0xFFE8D27A, 0xFF2ECC71, 0xFFFFE08A, 0xFFB9BDC8
     };
     static final String[] COLOR_NAMES = {"Золото", "Белый", "Зелёный", "Красный", "Янтарь", "Лайм", "Кремовый", "Серебро"};
+    static final String[] HIT_PARTICLE_NAMES = {"Звёздочки", "Сердечки", "Молнии", "Золотые искры", "Криты"};
+    static final String[] JUMP_CIRCLE_NAMES = {"Обычное кольцо", "Двойная волна", "Пульсирующий"};
+    static final String[] HUD_NAMES = {"Watermark", "Keystrokes", "Potion HUD", "Coordinates", "Armor HUD", "Target HUD"};
 
     static final List<Ring> RINGS = new ArrayList<Ring>();
     static final List<TrailPoint> TRAIL = new ArrayList<TrailPoint>();
@@ -57,6 +81,12 @@ public class PerryVisualsClient implements ClientModInitializer {
     static double originalGamma = -1;
     static String lastServerAddress = null;
     static long reconnectAt = 0;
+    static LivingEntity lastTarget = null;
+    static long lastTargetAt = 0;
+    static double lastTrailX, lastTrailY, lastTrailZ;
+    static long lastTrailAt = 0;
+    static boolean hasTrailPoint = false;
+    static final Set<String> BOUND_HELD = new HashSet<String>();
 
     @Override
     public void onInitializeClient() {
@@ -68,35 +98,41 @@ public class PerryVisualsClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(PerryVisualsClient::onTick);
         HudRenderCallback.EVENT.register((ctx, tickDelta) -> renderHud(ctx));
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> renderWorld(ctx.matrixStack(), ctx.consumers(), ctx.camera()));
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (settings != null && entity != null) {
+                if (settings.hitParticles) spawnHitParticles(world, entity);
+                if (entity instanceof LivingEntity) {
+                    lastTarget = (LivingEntity) entity;
+                    lastTargetAt = System.currentTimeMillis();
+                }
+            }
+            return ActionResult.PASS;
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             lastServerAddress = readServerAddress(handler);
             reconnectAt = 0;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            if (lastServerAddress == null) lastServerAddress = readServerAddress(handler);
+            String addr = readServerAddress(handler);
+            if (addr == null || addr.isEmpty()) {
+                try {
+                    ServerInfo cur = client.getCurrentServerEntry();
+                    if (cur != null) addr = cur.address;
+                } catch (Throwable ignored) {}
+            }
+            if (addr != null && !addr.isEmpty()) lastServerAddress = addr;
             if (settings != null && settings.autoReconnect && lastServerAddress != null && !lastServerAddress.isEmpty()) {
                 reconnectAt = System.currentTimeMillis() + 2500L;
             }
         });
     }
 
-    private static String readServerAddress(Object handler) {
+    private static String readServerAddress(ClientPlayNetworkHandler handler) {
+        if (handler == null) return null;
         try {
-            for (String name : new String[]{"getServerInfo", "getServer"}) {
-                try {
-                    Method m = handler.getClass().getMethod(name);
-                    Object info = m.invoke(handler);
-                    if (info == null) continue;
-                    try {
-                        java.lang.reflect.Field f = info.getClass().getField("address");
-                        return String.valueOf(f.get(info));
-                    } catch (Exception ignored) {}
-                    try {
-                        return String.valueOf(info.getClass().getMethod("getAddress").invoke(info));
-                    } catch (Exception ignored) {}
-                } catch (NoSuchMethodException ignored) {}
-            }
-        } catch (Exception ignored) {}
+            ServerInfo info = handler.getServerInfo();
+            if (info != null && info.address != null) return info.address;
+        } catch (Throwable ignored) {}
         return null;
     }
 
@@ -104,39 +140,25 @@ public class PerryVisualsClient implements ClientModInitializer {
         reconnectAt = 0;
         if (lastServerAddress == null || lastServerAddress.isEmpty()) return;
         try {
-            Class<?> connect = Class.forName("net.minecraft.client.gui.screen.multiplayer.ConnectScreen");
-            Class<?> addrClass = Class.forName("net.minecraft.client.network.ServerAddress");
-            Object addr = addrClass.getMethod("parse", String.class).invoke(null, lastServerAddress);
-            for (Method m : connect.getMethods()) {
-                if (!m.getName().equals("connect")) continue;
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length < 4) continue;
-                Object[] args = new Object[p.length];
-                for (int i = 0; i < p.length; i++) {
-                    if (p[i] == Screen.class) args[i] = null;
-                    else if (p[i] == MinecraftClient.class) args[i] = MC;
-                    else if (p[i].getName().equals("net.minecraft.client.network.ServerAddress")) args[i] = addr;
-                    else if (p[i] == boolean.class) args[i] = Boolean.FALSE;
-                    else if (p[i] == String.class) args[i] = "";
-                }
-                m.invoke(null, args);
-                return;
-            }
-        } catch (Exception ignored) {}
+            ConnectScreen.connect(new TitleScreen(), MC, ServerAddress.parse(lastServerAddress),
+                new ServerInfo("PERRY Reconnect", lastServerAddress, ServerInfo.ServerType.OTHER), false, null);
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
     }
 
     static void onTick(MinecraftClient client) {
         if (settings == null || client == null) return;
         long now = System.currentTimeMillis();
         if (reconnectAt > 0 && now >= reconnectAt && client.world == null && client.getServer() == null) reconnect();
+        if (guiKey != null) {
+            while (guiKey.wasPressed()) client.setScreen(new PerryClickGui());
+        }
 
-        while (guiKey.wasPressed()) client.setScreen(new PerryClickGui());
-
-        // bind toggles
-        checkBind(client, settings.keyHitParticles, "Hit Particles");
-        checkBind(client, settings.keyJumpCircles, "Jump Circles");
-        checkBind(client, settings.keyFullBright, "Full Bright");
-        checkBind(client, settings.keyAutoSprint, "Auto Sprint");
+        for (Module m : modules()) {
+            int key = getBind(m.name);
+            if (key > 0) checkBind(client, key, m.name);
+        }
 
         if (client.options != null) {
             if (settings.fullBright) {
@@ -146,22 +168,20 @@ public class PerryVisualsClient implements ClientModInitializer {
                 client.options.getGamma().setValue(originalGamma);
                 originalGamma = -1;
             }
-            if (settings.autoSprint && client.player != null && client.player.input != null
-                && client.player.input.hasForwardMovement() && !client.player.isSneaking()) {
+            if (settings.autoSprint && client.player != null && client.currentScreen == null
+                && client.player.input != null && client.player.input.hasForwardMovement()
+                && !client.player.isSneaking()) {
                 client.player.setSprinting(true);
-            }
-            if (settings.hitParticles && client.player != null && client.world != null
-                && client.options.attackKey.wasPressed() && client.crosshairTarget instanceof EntityHitResult) {
-                spawnHitParticles(client.world, ((EntityHitResult) client.crosshairTarget).getEntity());
             }
         }
         tickJumpCircles(client);
         tickTrail(client);
         tickFastExp(client);
+        if (lastTarget != null && (now - lastTargetAt > 3500 || !lastTarget.isAlive())) lastTarget = null;
     }
 
     private static void checkBind(MinecraftClient client, int key, String module) {
-        if (key > 0 && InputUtil.isKeyPressed(client.getWindow().getHandle(), key)) {
+        if (key > 0 && client.getWindow() != null && InputUtil.isKeyPressed(client.getWindow().getHandle(), key)) {
             if (!BOUND_HELD.contains(module + ":" + key)) {
                 BOUND_HELD.add(module + ":" + key);
                 setOn(module, !getOn(module));
@@ -170,164 +190,269 @@ public class PerryVisualsClient implements ClientModInitializer {
             BOUND_HELD.removeIf(s -> s.startsWith(module + ":"));
         }
     }
-    private static final Set<String> BOUND_HELD = new HashSet<String>();
 
     static void spawnHitParticles(net.minecraft.world.World world, Entity target) {
-        if (world == null || target == null) return;
-        int count = (int) (12 * MathHelper.clamp(settings.particleIntensity, 0.2f, 3.0f));
+        if (world == null || target == null || settings == null) return;
+        int count = Math.max(4, (int) (14 * MathHelper.clamp(settings.particleIntensity, 0.2f, 3.0f)));
+        int mode = MathHelper.clamp(settings.hitParticleMode, 0, 4);
         ParticleEffect p;
-        switch (settings.hitParticleMode) {
+        switch (mode) {
             case 1: p = ParticleTypes.HEART; break;
             case 2: p = ParticleTypes.ELECTRIC_SPARK; break;
             case 3: p = ParticleTypes.END_ROD; break;
             case 4: p = ParticleTypes.ENCHANTED_HIT; break;
-            default: p = ParticleTypes.CRIT; break;
+            default: p = ParticleTypes.FIREWORK; break;
         }
+        int color = settings.particleColor & 0xFFFFFF;
         for (int i = 0; i < count; i++) {
-            double ox = (Math.random() - 0.5) * 0.6;
-            double oy = target.getHeight() * Math.random();
-            double oz = (Math.random() - 0.5) * 0.6;
-            world.addParticle(p, target.getX() + ox, target.getY() + oy, target.getZ() + oz,
-                (Math.random() - 0.5) * 0.3, Math.random() * 0.25, (Math.random() - 0.5) * 0.3);
+            double ox = (Math.random() - 0.5) * 0.7;
+            double oy = target.getHeight() * (0.15 + Math.random() * 0.85);
+            double oz = (Math.random() - 0.5) * 0.7;
+            double vx = (Math.random() - 0.5) * 0.36;
+            double vy = 0.08 + Math.random() * 0.32;
+            double vz = (Math.random() - 0.5) * 0.36;
+            world.addParticle(p, target.getX() + ox, target.getY() + oy, target.getZ() + oz, vx, vy, vz);
+            // Golden / custom coloured physical dust added to the main particle effect.
+            if (mode == 3 || mode == 0 || mode == 4) {
+                world.addParticle(new DustParticleEffect(color, mode == 3 ? 1.55f : 1.0f),
+                    target.getX() + ox, target.getY() + oy, target.getZ() + oz,
+                    vx * 0.85, vy * 0.65 - 0.06, vz * 0.85);
+            }
         }
     }
 
     static void tickJumpCircles(MinecraftClient client) {
-        if (client.player == null || client.world == null) { wasOnGround = true; return; }
+        if (client.player == null || client.world == null) {
+            wasOnGround = true;
+            RINGS.clear();
+            return;
+        }
         boolean onGround = client.player.isOnGround();
         if (settings.jumpCircles && wasOnGround && !onGround && client.player.getVelocity().y > 0.05) {
-            RINGS.add(new Ring(client.player.getX(), client.player.getY() + 0.06, client.player.getZ(), 0.25f, 1f,
-                settings.jumpCircleMode, settings.jumpCircleSize));
+            RINGS.add(new Ring(client.player.getX(), client.player.getY() + 0.06, client.player.getZ(),
+                0.28f, 1f, settings.jumpCircleMode, settings.jumpCircleSize));
         }
         wasOnGround = onGround;
         for (Iterator<Ring> it = RINGS.iterator(); it.hasNext();) {
             Ring r = it.next();
-            r.radius += 0.06f * settings.jumpCircleSpeed * 5f;
-            r.alpha -= 0.025f;
-            if (r.alpha <= 0f || r.radius > 3.5f * r.size) it.remove();
+            r.age++;
+            r.radius += 0.055f * MathHelper.clamp(settings.jumpCircleSpeed, 0.2f, 3f) * 5f;
+            r.alpha -= 0.023f;
+            if (r.alpha <= 0f || r.radius > 3.7f * Math.max(0.4f, r.size)) it.remove();
         }
+        if (!settings.jumpCircles && RINGS.isEmpty()) return;
     }
 
     static void tickTrail(MinecraftClient client) {
-        if (client.player == null || client.world == null) { TRAIL.clear(); return; }
-        if (settings.trails) {
-            long now = System.currentTimeMillis();
-            if (TRAIL.isEmpty() || now - TRAIL.get(TRAIL.size() - 1).at > (long) (60 * settings.trailSpeed)) {
-                TRAIL.add(new TrailPoint(client.player.getX(), client.player.getY() + 0.12, client.player.getZ(), 1f, now));
-            }
+        if (client.player == null || client.world == null) {
+            TRAIL.clear();
+            hasTrailPoint = false;
+            return;
         }
+        long now = System.currentTimeMillis();
+        if (settings.trails) {
+            double px = client.player.getX(), py = client.player.getY() + 0.25, pz = client.player.getZ();
+            double dx = px - lastTrailX, dy = py - lastTrailY, dz = pz - lastTrailZ;
+            long interval = (long) Math.max(12, 55 / Math.max(0.2f, settings.trailSpeed));
+            if (!hasTrailPoint || (dx * dx + dy * dy + dz * dz > 0.008 && now - lastTrailAt >= interval)) {
+                TRAIL.add(new TrailPoint(px, py, pz, 1f, now));
+                lastTrailX = px; lastTrailY = py; lastTrailZ = pz;
+                lastTrailAt = now;
+                hasTrailPoint = true;
+            }
+        } else {
+            hasTrailPoint = false;
+        }
+        float fade = 0.012f * MathHelper.clamp(settings.trailSpeed, 0.2f, 3f);
         for (Iterator<TrailPoint> it = TRAIL.iterator(); it.hasNext();) {
             TrailPoint tp = it.next();
-            tp.alpha -= 0.012f;
+            tp.alpha -= fade;
             if (tp.alpha <= 0f) it.remove();
         }
-        while (TRAIL.size() > (int) settings.trailLength) TRAIL.remove(0);
+        int maxLen = Math.max(6, Math.round(settings.trailLength));
+        while (TRAIL.size() > maxLen) TRAIL.remove(0);
     }
 
     static void tickFastExp(MinecraftClient client) {
         if (fastExpCooldown > 0) fastExpCooldown--;
         if (!settings.fastExp || client.player == null || client.interactionManager == null) return;
-        if (!client.options.useKey.isPressed()) return;
+        if (client.currentScreen != null || !client.options.useKey.isPressed()) return;
         boolean main = client.player.getMainHandStack().isOf(Items.EXPERIENCE_BOTTLE);
         boolean off = client.player.getOffHandStack().isOf(Items.EXPERIENCE_BOTTLE);
         if ((!main && !off) || fastExpCooldown > 0) return;
         client.interactionManager.interactItem(client.player, main ? Hand.MAIN_HAND : Hand.OFF_HAND);
-        fastExpCooldown = Math.max(1, (int) settings.fastExpDelay);
+        fastExpCooldown = Math.max(1, Math.round(settings.fastExpDelay));
     }
 
-    /** Real 3D world geometry: jump rings, china hat, trails, hitbox wireframes. */
-    static void renderWorld(MatrixStack matrices, net.minecraft.client.render.VertexConsumerProvider consumers,
-                            net.minecraft.client.render.Camera camera) {
+    private static float cr(int col) { return ((col >> 16) & 255) / 255f; }
+    private static float cg(int col) { return ((col >> 8) & 255) / 255f; }
+    private static float cb(int col) { return (col & 255) / 255f; }
+    private static int mixColor(int a, int b, float t) {
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        int r = (int) (ar + (br - ar) * t), g = (int) (ag + (bg - ag) * t), bl = (int) (ab + (bb - ab) * t);
+        return (r << 16) | (g << 8) | bl;
+    }
+
+    private static void line(VertexConsumer v, MatrixStack.Entry e,
+                             double x1, double y1, double z1, double x2, double y2, double z2,
+                             int col, float alpha) {
+        float r = cr(col), g = cg(col), b = cb(col);
+        v.vertex(e, (float) x1, (float) y1, (float) z1).color(r, g, b, alpha);
+        v.vertex(e, (float) x2, (float) y2, (float) z2).color(r, g, b, alpha);
+    }
+
+    private static void drawRing(VertexConsumer v, MatrixStack.Entry e, double cx, double cy, double cz,
+                                 double rad, int col, float alpha, int seg) {
+        float r = cr(col), g = cg(col), b = cb(col);
+        for (int i = 0; i < seg; i++) {
+            double a1 = Math.PI * 2 * i / seg;
+            double a2 = Math.PI * 2 * (i + 1) / seg;
+            v.vertex(e, (float) (cx + Math.cos(a1) * rad), (float) cy, (float) (cz + Math.sin(a1) * rad))
+                .color(r, g, b, alpha);
+            v.vertex(e, (float) (cx + Math.cos(a2) * rad), (float) cy, (float) (cz + Math.sin(a2) * rad))
+                .color(r, g, b, alpha);
+        }
+    }
+
+    /** Real 3D world geometry: jump rings, china hat, ribbon trail and hitbox frames. */
+    static void renderWorld(MatrixStack matrices, VertexConsumerProvider consumers, Camera camera) {
         if (settings == null || MC.player == null || matrices == null || consumers == null || camera == null) return;
         Vec3d cam = camera.getPos();
         VertexConsumer line = consumers.getBuffer(RenderLayer.getLines());
         MatrixStack.Entry e = matrices.peek();
+
         if (settings.chinaHat) {
             double px = MC.player.getX() - cam.x;
             double py = MC.player.getY() + MC.player.getHeight() + 0.12 - cam.y;
             double pz = MC.player.getZ() - cam.z;
-            float r = 0.58f * settings.hatSize;
-            float peak = 0.42f * settings.hatSize;
-            int col = COLORS[colorIdx(settings.hatColor)];
-            float cr = ((col >> 16) & 255) / 255f, cg = ((col >> 8) & 255) / 255f, cb = (col & 255) / 255f;
-            int seg = 24;
-            for (int i = 0; i < seg; i++) {
-                double a1 = Math.PI * 2 * i / seg;
-                double a2 = Math.PI * 2 * (i + 1) / seg;
-                float x1 = (float) (px + Math.cos(a1) * r), z1 = (float) (pz + Math.sin(a1) * r);
-                float x2 = (float) (px + Math.cos(a2) * r), z2 = (float) (pz + Math.sin(a2) * r);
-                line.vertex(e, x1, (float) py, z1).color(cr, cg, cb, 0.95f).next();
-                line.vertex(e, x2, (float) py, z2).color(cr, cg, cb, 0.95f).next();
-                if (i % 3 == 0) {
-                    line.vertex(e, (float) px, (float) (py + peak), (float) pz).color(cr, cg, cb, 0.85f).next();
-                    line.vertex(e, x1, (float) py, z1).color(cr, cg, cb, 0.85f).next();
-                }
+            float r = Math.max(0.15f, 0.62f * settings.hatSize);
+            float peak = Math.max(0.12f, 0.46f * settings.hatSize);
+            int baseCol = settings.hatColor;
+            int midCol = mixColor(baseCol, 0xFFFFF2C0, 0.35f);
+            int topCol = mixColor(baseCol, 0xFFFFFFFF, 0.7f);
+            int seg = 28;
+            // base brim
+            drawRing(line, e, px, py, pz, r, baseCol, 0.95f, seg);
+            // middle ring of the cone
+            double midY = py + peak * 0.46;
+            drawRing(line, e, px, midY, pz, r * 0.52, midCol, 0.85f, seg);
+            // meridian lines (real 3D cone volume)
+            for (int i = 0; i < seg; i += 2) {
+                double a = Math.PI * 2 * i / seg;
+                double x1 = px + Math.cos(a) * r, z1 = pz + Math.sin(a) * r;
+                double xm = px + Math.cos(a) * r * 0.52, zm = pz + Math.sin(a) * r * 0.52;
+                Line3D(line, e, x1, py, z1, xm, midY, zm, baseCol, midCol, 0.9f);
+                Line3D(line, e, xm, midY, zm, px, py + peak, pz, midCol, topCol, 0.85f);
             }
+            // apex small cap ring
+            drawRing(line, e, px, py + peak, pz, 0.025, topCol, 0.9f, 8);
         }
+
         if (settings.jumpCircles && !RINGS.isEmpty()) {
-            int col = COLORS[colorIdx(settings.jumpCircleColor)];
-            float cr = ((col >> 16) & 255) / 255f, cg = ((col >> 8) & 255) / 255f, cb = (col & 255) / 255f;
+            int col = settings.jumpCircleColor;
             for (Ring ring : RINGS) {
-                int rings = ring.mode == 1 ? 2 : 1;
-                for (int k = 0; k < rings; k++) {
-                    float rad = ring.radius * (k == 0 ? 1f : 0.58f);
-                    float a = MathHelper.clamp(ring.alpha * (k == 0 ? 1f : 0.7f), 0f, 1f);
-                    int seg = 32;
-                    for (int i = 0; i < seg; i++) {
-                        double a1 = Math.PI * 2 * i / seg, a2 = Math.PI * 2 * (i + 1) / seg;
-                        line.vertex(e, (float) (ring.x - cam.x + Math.cos(a1) * rad), (float) (ring.y - cam.y),
-                            (float) (ring.z - cam.z + Math.sin(a1) * rad)).color(cr, cg, cb, a).next();
-                        line.vertex(e, (float) (ring.x - cam.x + Math.cos(a2) * rad), (float) (ring.y - cam.y),
-                            (float) (ring.z - cam.z + Math.sin(a2) * rad)).color(cr, cg, cb, a).next();
-                    }
+                float a = MathHelper.clamp(ring.alpha, 0f, 1f);
+                if (a <= 0f) continue;
+                if (ring.mode == 1) {
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.03, ring.z - cam.z, ring.radius * 0.58, col, a * 0.72f, 32);
+                } else if (ring.mode == 2) {
+                    float pulse = 0.5f + 0.5f * (float) Math.sin(ring.age * 0.5f);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.025, ring.z - cam.z,
+                        ring.radius * (0.48 + 0.22 * pulse), mixColor(col, 0xFFFFFF, 0.35f), a * (0.45f + 0.4f * pulse), 24);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.05, ring.z - cam.z,
+                        ring.radius * (0.72 - 0.16 * pulse), col, a * 0.42f, 24);
+                } else {
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
                 }
             }
         }
+
         if (settings.trails && TRAIL.size() > 1) {
-            int col = COLORS[colorIdx(settings.trailColor)];
-            float cr = ((col >> 16) & 255) / 255f, cg = ((col >> 8) & 255) / 255f, cb = (col & 255) / 255f;
+            int col = settings.trailColor;
+            int hi = mixColor(col, 0xFFFFFFFF, 0.45f);
             for (int i = 1; i < TRAIL.size(); i++) {
                 TrailPoint a = TRAIL.get(i - 1), b = TRAIL.get(i);
-                line.vertex(e, (float) (a.x - cam.x), (float) (a.y - cam.y), (float) (a.z - cam.z))
-                    .color(cr, cg, cb, MathHelper.clamp(a.alpha, 0f, 1f)).next();
-                line.vertex(e, (float) (b.x - cam.x), (float) (b.y - cam.y), (float) (b.z - cam.z))
-                    .color(cr, cg, cb, MathHelper.clamp(b.alpha, 0f, 1f)).next();
+                float aa = MathHelper.clamp(a.alpha, 0f, 1f), ba = MathHelper.clamp(b.alpha, 0f, 1f);
+                if (aa <= 0f && ba <= 0f) continue;
+                double ax = a.x - cam.x, az = a.z - cam.z, bx = b.x - cam.x, bz = b.z - cam.z;
+                // 3-strand vertical ribbon with cross links (reads as a glowing 3D ribbon).
+                Line3D(line, e, ax, a.y + 0.16 - cam.y, az, bx, b.y + 0.16 - cam.y, bz, hi, hi, aa);
+                Line3D(line, e, ax, a.y - cam.y, az, bx, b.y - cam.y, bz, col, col, aa * 0.9f);
+                Line3D(line, e, ax, a.y - 0.16 - cam.y, az, bx, b.y - 0.16 - cam.y, bz, hi, hi, ba);
+                Line3D(line, e, ax, a.y + 0.16 - cam.y, az, ax, a.y - 0.16 - cam.y, az, col, col, aa * 0.55f);
+                if (i == TRAIL.size() - 1) {
+                    Line3D(line, e, bx, b.y + 0.16 - cam.y, bz, bx, b.y - 0.16 - cam.y, bz, col, col, ba * 0.55f);
+                }
             }
         }
+
         if (settings.customHitboxes && MC.world != null) {
-            int col = COLORS[colorIdx(settings.hitboxColor)];
-            float cr = ((col >> 16) & 255) / 255f, cg = ((col >> 8) & 255) / 255f, cb = (col & 255) / 255f;
-            float pad = (settings.hitboxScale - 1f) * 0.2f;
+            int col = settings.hitboxColor;
+            float pad = Math.max(0f, (settings.hitboxScale - 1f) * 0.25f);
             for (Entity ent : MC.world.getEntities()) {
-                if (ent == MC.player || ent.distanceTo(MC.player) > 24f) continue;
-                net.minecraft.util.math.Box b = ent.getBoundingBox().expand(pad);
+                if (ent == MC.player || ent.distanceTo(MC.player) > 28f) continue;
+                Box b = ent.getBoundingBox().expand(pad);
                 float x1 = (float) (b.minX - cam.x), y1 = (float) (b.minY - cam.y), z1 = (float) (b.minZ - cam.z);
                 float x2 = (float) (b.maxX - cam.x), y2 = (float) (b.maxY - cam.y), z2 = (float) (b.maxZ - cam.z);
-                drawWire(line, e, x1, y1, z1, x2, y2, z2, cr, cg, cb, 0.85f);
+                drawWire(line, e, x1, y1, z1, x2, y2, z2, col, 0.82f);
+                // corner accents make the 3D frame stand out in dark scenes
+                float c = Math.min(0.18f, (x2 - x1) * 0.25f);
+                Line3D(line, e, x1, y1, z1, x1 + c, y1, z1, mixColor(col, 0xFFFFFF, 0.4f), col, 0.9f);
+                Line3D(line, e, x2, y2, z2, x2 - c, y2, z2, mixColor(col, 0xFFFFFF, 0.4f), col, 0.9f);
             }
         }
     }
 
+    private static void Line3D(VertexConsumer v, MatrixStack.Entry e,
+                               double x1, double y1, double z1, double x2, double y2, double z2,
+                               int c1, int c2, float alpha) {
+        v.vertex(e, (float) x1, (float) y1, (float) z1).color(cr(c1), cg(c1), cb(c1), alpha);
+        v.vertex(e, (float) x2, (float) y2, (float) z2).color(cr(c2), cg(c2), cb(c2), alpha);
+    }
+
     private static void drawWire(VertexConsumer line, MatrixStack.Entry e,
                                  float x1, float y1, float z1, float x2, float y2, float z2,
-                                 float r, float g, float b, float a) {
-        float[][] corners = {{x1,y1,z1},{x2,y1,z1},{x2,y1,z2},{x1,y1,z2},{x1,y2,z1},{x2,y2,z1},{x2,y2,z2},{x1,y2,z2}};
+                                 int col, float a) {
+        float r = cr(col), g = cg(col), b = cb(col);
+        float[][] c = {{x1,y1,z1},{x2,y1,z1},{x2,y1,z2},{x1,y1,z2},{x1,y2,z1},{x2,y2,z1},{x2,y2,z2},{x1,y2,z2}};
         int[][] edges = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         for (int[] edge : edges) {
-            float[] p = corners[edge[0]], q = corners[edge[1]];
-            line.vertex(e, p[0], p[1], p[2]).color(r, g, b, a).next();
-            line.vertex(e, q[0], q[1], q[2]).color(r, g, b, a).next();
+            float[] p = c[edge[0]], q = c[edge[1]];
+            line.vertex(e, p[0], p[1], p[2]).color(r, g, b, a);
+            line.vertex(e, q[0], q[1], q[2]).color(r, g, b, a);
+        }
+    }
+
+    static String watermarkText() {
+        String nick = MC.getSession() != null ? MC.getSession().getUsername() : "Player";
+        return "PERRY Visuals | FPS: " + MC.getCurrentFps() + " | " + nick;
+    }
+
+    static int[] hudBox(String name) {
+        if (settings == null) return new int[]{0, 0, 0, 0};
+        switch (name) {
+            case "Watermark": return new int[]{settings.hudWatermarkX, settings.hudWatermarkY,
+                Math.max(170, SmoothGui.textWidth(watermarkText()) + 14), 18};
+            case "Keystrokes": return new int[]{settings.hudKeystrokesX, settings.hudKeystrokesY, 52, 70};
+            case "Potion HUD": return new int[]{settings.hudPotionX, settings.hudPotionY, 130, 48};
+            case "Coordinates": return new int[]{settings.hudCoordsX, settings.hudCoordsY, 160, 18};
+            case "Armor HUD": return new int[]{settings.hudArmorX, settings.hudArmorY, 80, 18};
+            case "Target HUD": return new int[]{settings.hudTargetX, settings.hudTargetY, 156, 70};
+            default: return new int[]{0, 0, 0, 0};
         }
     }
 
     static void renderHud(DrawContext ctx) {
         if (MC.player == null || settings == null) return;
         if (settings.watermark) {
-            String text = "PERRY Visuals | FPS: " + MC.getCurrentFps() + " | " + MC.getSession().getUsername();
+            String text = watermarkText();
             int w = SmoothGui.textWidth(text) + 14;
-            SmoothGui.drawRoundBorder(ctx, settings.hudWatermarkX, settings.hudWatermarkY,
-                settings.hudWatermarkX + w, settings.hudWatermarkY + 18, 6, 0xF215171E, 0x66FFCA28);
-            SmoothGui.drawText(ctx, text, settings.hudWatermarkX + 7, settings.hudWatermarkY + 2, 0xFFFFCA28);
+            int x = settings.hudWatermarkX, y = settings.hudWatermarkY;
+            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 18, 6, 0xF215171E, 0x66FFCA28);
+            SmoothGui.drawText(ctx, text, x + 7, y + 1, 0xFFFFCA28);
         }
         if (settings.keystrokes) {
             int x = settings.hudKeystrokesX, y = settings.hudKeystrokesY;
@@ -341,54 +466,76 @@ public class PerryVisualsClient implements ClientModInitializer {
         }
         if (settings.potionHud && !MC.player.getStatusEffects().isEmpty()) {
             int x = settings.hudPotionX, y = settings.hudPotionY, i = 0;
-            for (net.minecraft.entity.effect.StatusEffectInstance inst : MC.player.getStatusEffects()) {
+            for (StatusEffectInstance inst : MC.player.getStatusEffects()) {
                 String n = inst.getEffectType().value().getName().getString();
                 int sec = inst.getDuration() / 20;
                 String line = n + " " + (sec / 60) + ":" + String.format(Locale.ROOT, "%02d", sec % 60);
                 SmoothGui.drawRoundBorder(ctx, x, y + i * 19, x + SmoothGui.textWidth(line) + 14, y + i * 19 + 17,
                     5, 0xDD15171E, 0x55FFCA28);
-                SmoothGui.drawText(ctx, line, x + 7, y + i * 19 + 2, 0xFFE8D27A);
-                if (++i > 6) break;
+                SmoothGui.drawText(ctx, line, x + 7, y + i * 19 + 1, 0xFFE8D27A);
+                if (++i >= 7) break;
             }
         }
         if (settings.coordinatesHud) {
-            String c = String.format(Locale.ROOT, "XYZ: %.0f %.0f %.0f", MC.player.getX(), MC.player.getY(), MC.player.getZ());
-            SmoothGui.drawRoundBorder(ctx, settings.hudCoordsX, settings.hudCoordsY,
-                settings.hudCoordsX + SmoothGui.textWidth(c) + 14, settings.hudCoordsY + 18, 6, 0xDD15171E, 0x55FFCA28);
-            SmoothGui.drawText(ctx, c, settings.hudCoordsX + 7, settings.hudCoordsY + 2, 0xFFF2F2F2);
+            String c = String.format(Locale.ROOT, "XYZ: %.0f %.0f %.0f",
+                MC.player.getX(), MC.player.getY(), MC.player.getZ());
+            int x = settings.hudCoordsX, y = settings.hudCoordsY;
+            SmoothGui.drawRoundBorder(ctx, x, y, x + SmoothGui.textWidth(c) + 14, y + 18, 6, 0xDD15171E, 0x55FFCA28);
+            SmoothGui.drawText(ctx, c, x + 7, y + 1, 0xFFF2F2F2);
         }
         if (settings.armorHud) {
             int ox = 0;
-            for (ItemStack stack : MC.player.getArmorItems()) {
+            EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+            for (EquipmentSlot slot : slots) {
+                ItemStack stack = MC.player.getEquippedStack(slot);
                 if (!stack.isEmpty()) {
-                    SmoothGui.drawRound(ctx, settings.hudArmorX + ox, settings.hudArmorY,
-                        settings.hudArmorX + ox + 18, settings.hudArmorY + 18, 4, 0xCC15171E);
-                    ctx.drawItem(stack, settings.hudArmorX + ox, settings.hudArmorY);
+                    SmoothGui.drawRoundBorder(ctx, settings.hudArmorX + ox, settings.hudArmorY,
+                        settings.hudArmorX + ox + 18, settings.hudArmorY + 18, 4, 0xCC15171E, 0x55FFCA28);
+                    ctx.drawItem(stack, settings.hudArmorX + ox + 1, settings.hudArmorY + 1);
                 }
                 ox += 20;
             }
         }
-        if (settings.targetHud && MC.crosshairTarget instanceof EntityHitResult
-            && ((EntityHitResult) MC.crosshairTarget).getEntity() instanceof LivingEntity) {
-            LivingEntity living = (LivingEntity) ((EntityHitResult) MC.crosshairTarget).getEntity();
-            String name = living.getName().getString();
-            float hp = living.getHealth(), max = Math.max(1f, living.getMaxHealth());
-            int w = Math.max(132, SmoothGui.textWidth(name) + 30);
-            int x = settings.hudTargetX, y = settings.hudTargetY;
-            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 48, 8, 0xDD15171E, 0x77FFCA28);
-            SmoothGui.drawText(ctx, name, x + 8, y + 6, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, String.format(Locale.ROOT, "HP: %.1f", hp), x + 8, y + 22, 0xFFF2F2F2);
-            int barW = w - 16, fill = (int) (barW * MathHelper.clamp(hp / max, 0f, 1f));
-            SmoothGui.drawRound(ctx, x + 8, y + 38, x + 8 + barW, y + 43, 2, 0xFF2A2A2A);
-            if (fill > 1) SmoothGui.drawRound(ctx, x + 8, y + 38, x + 8 + fill, y + 43, 2, 0xFF7BE38A);
+        LivingEntity target = null;
+        if (MC.crosshairTarget instanceof EntityHitResult) {
+            Entity hit = ((EntityHitResult) MC.crosshairTarget).getEntity();
+            if (hit instanceof LivingEntity && hit != MC.player) target = (LivingEntity) hit;
+        }
+        if (target == null && lastTarget != null && lastTarget.isAlive()
+            && System.currentTimeMillis() - lastTargetAt < 3500) target = lastTarget;
+        if (settings.targetHud && target != null) {
+            drawTargetHud(ctx, target);
         }
         if (settings.customCrosshair) {
-            int cx = MC.getWindow().getScaledWidth() / 2, cy = MC.getWindow().getScaledHeight() / 2;
-            int col = COLORS[colorIdx(settings.crosshairColor)], size = (int) settings.crosshairSize;
-            ctx.fill(cx - size, cy, cx + size + 1, cy + 1, col);
-            ctx.fill(cx, cy - size, cx + 1, cy + size + 1, col);
-            ctx.fill(cx, cy, cx + 1, cy + 1, 0xFF0D0E12);
+            int cx = ctx.getScaledWindowWidth() / 2, cy = ctx.getScaledWindowHeight() / 2;
+            int col = settings.crosshairColor;
+            int size = Math.max(3, Math.round(settings.crosshairSize));
+            SmoothGui.drawRound(ctx, cx - size, cy - 1, cx - 2, cy + 1, 1, col);
+            SmoothGui.drawRound(ctx, cx + 2, cy - 1, cx + size, cy + 1, 1, col);
+            SmoothGui.drawRound(ctx, cx - 1, cy - size, cx + 1, cy - 2, 1, col);
+            SmoothGui.drawRound(ctx, cx - 1, cy + 2, cx + 1, cy + size, 1, col);
+            SmoothGui.drawRound(ctx, cx - 1, cy - 1, cx + 1, cy + 1, 1, 0xFFFFE08A);
         }
+    }
+
+    private static void drawTargetHud(DrawContext ctx, LivingEntity target) {
+        String name = target.getName().getString();
+        float hp = target.getHealth(), max = Math.max(1f, target.getMaxHealth());
+        int armor = target.getArmor();
+        int accent = settings.hudColor;
+        int w = Math.max(150, Math.max(SmoothGui.textWidth(name), SmoothGui.textWidth("Броня: " + armor)) + 34);
+        int x = settings.hudTargetX, y = settings.hudTargetY;
+        SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 70, 8, 0xE615171E, (accent & 0xFFFFFF) | 0x99000000);
+        SmoothGui.drawText(ctx, name, x + 8, y + 4, accent);
+        SmoothGui.drawText(ctx, String.format(Locale.ROOT, "HP: %.1f / %.1f", hp, max), x + 8, y + 21, 0xFFF2F2F2);
+        int barW = w - 16;
+        int fill = (int) (barW * MathHelper.clamp(hp / max, 0f, 1f));
+        SmoothGui.drawRound(ctx, x + 8, y + 39, x + 8 + barW, y + 44, 2, 0xFF2A2A2A);
+        if (fill > 1) SmoothGui.drawRound(ctx, x + 8, y + 39, x + 8 + fill, y + 44, 2, 0xFF7BE38A);
+        SmoothGui.drawText(ctx, "Броня: " + armor, x + 8, y + 47, 0xFFBFC6D3);
+        int afill = (int) (barW * MathHelper.clamp(armor / 20f, 0f, 1f));
+        SmoothGui.drawRound(ctx, x + 8, y + 62, x + 8 + barW, y + 66, 2, 0xFF2A2A2A);
+        if (afill > 1) SmoothGui.drawRound(ctx, x + 8, y + 62, x + 8 + afill, y + 66, 2, accent);
     }
 
     private static void drawKey(DrawContext ctx, int x, int y, int w, int h, String label, boolean down) {
@@ -422,8 +569,9 @@ public class PerryVisualsClient implements ClientModInitializer {
         public float crosshairSize = 5f, fastExpDelay = 2f;
         public int hitParticleMode = 0, jumpCircleMode = 0;
         public int particleColor = 0xFFFFCA28, jumpCircleColor = 0xFFFFCA28, hatColor = 0xFFFFCA28;
-        public int trailColor = 0xFFFFCA28, hitboxColor = 0xFFFFCA28, crosshairColor = 0xFFFFCA28;
+        public int trailColor = 0xFFFFCA28, hitboxColor = 0xFFFFCA28, crosshairColor = 0xFFFFCA28, hudColor = 0xFFFFCA28;
         public int keyHitParticles = 0, keyJumpCircles = 0, keyFullBright = 0, keyAutoSprint = 0;
+        public Map<String, Integer> moduleBinds = new HashMap<String, Integer>();
         public List<String> recentNicks = new ArrayList<String>();
         public int hudWatermarkX = 8, hudWatermarkY = 8;
         public int hudKeystrokesX = 10, hudKeystrokesY = 70;
@@ -438,6 +586,7 @@ public class PerryVisualsClient implements ClientModInitializer {
                     Settings s = GSON.fromJson(new String(Files.readAllBytes(CONFIG), StandardCharsets.UTF_8), Settings.class);
                     if (s != null) {
                         if (s.recentNicks == null) s.recentNicks = new ArrayList<String>();
+                        if (s.moduleBinds == null) s.moduleBinds = new HashMap<String, Integer>();
                         return s;
                     }
                 }
@@ -474,7 +623,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         Module opt(Opt o) { opts.add(o); return this; }
     }
     static class Ring {
-        double x, y, z; float radius, alpha, size; int mode;
+        double x, y, z; float radius, alpha, size; int mode, age;
         Ring(double x, double y, double z, float r, float a, int mode, float size) {
             this.x = x; this.y = y; this.z = z; this.radius = r; this.alpha = a; this.mode = mode; this.size = size;
         }
@@ -484,21 +633,23 @@ public class PerryVisualsClient implements ClientModInitializer {
         TrailPoint(double x, double y, double z, float a, long at) { this.x = x; this.y = y; this.z = z; this.alpha = a; this.at = at; }
     }
 
-    static List<Module> modules() {
+    static final List<Module> MODULES = createModules();
+    static List<Module> modules() { return MODULES; }
+    static List<Module> createModules() {
         List<Module> list = new ArrayList<Module>();
         list.add(new Module("Visuals", "Hit Particles", "Частицы при ударе по сущности")
-            .opt(new Opt("hitParticleMode", "Тип (0-криты 1-сердца 2-искры 3-стрелы 4-чары)", 0, 4, 1))
+            .opt(new Opt("hitParticleMode", "Тип", 0, 4, 1))
             .opt(new Opt("particleIntensity", "Интенсивность", 0.2f, 3.0f, 0))
             .opt(new Opt("particleColor", "Цвет", 0, 7, 2)));
         list.add(new Module("Visuals", "Jump Circles", "3D-кольца при прыжке с земли")
-            .opt(new Opt("jumpCircleMode", "Стиль (0-одно 1-двойное 2-импульс)", 0, 2, 1))
+            .opt(new Opt("jumpCircleMode", "Стиль", 0, 2, 1))
             .opt(new Opt("jumpCircleSize", "Размер", 0.5f, 2.5f, 0))
             .opt(new Opt("jumpCircleSpeed", "Скорость", 0.2f, 3.0f, 0))
             .opt(new Opt("jumpCircleColor", "Цвет", 0, 7, 2)));
         list.add(new Module("Visuals", "China Hat", "3D-шляпа над игроком в мире")
             .opt(new Opt("hatSize", "Размер", 0.4f, 1.6f, 0))
             .opt(new Opt("hatColor", "Цвет", 0, 7, 2)));
-        list.add(new Module("Visuals", "Trails", "3D-след за игроком")
+        list.add(new Module("Visuals", "Trails", "3D-лента за игроком при движении")
             .opt(new Opt("trailLength", "Длина", 10, 60, 0))
             .opt(new Opt("trailSpeed", "Скорость", 0.2f, 3.0f, 0))
             .opt(new Opt("trailColor", "Цвет", 0, 7, 2)));
@@ -516,7 +667,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         list.add(new Module("Visuals", "Custom Crosshair", "Прицел PERRY с выбором цвета")
             .opt(new Opt("crosshairSize", "Размер", 3, 12, 0))
             .opt(new Opt("crosshairColor", "Цвет", 0, 7, 2)));
-        list.add(new Module("HUD", "Target HUD", "Цель: имя, HP и полоса здоровья")
+        list.add(new Module("HUD", "Target HUD", "Цель: имя, HP, броня и полосы")
             .opt(new Opt("hudColor", "Цвет акцента", 0, 7, 2)));
         list.add(new Module("HUD", "Potion HUD", "Активные эффекты с таймером"));
         list.add(new Module("HUD", "Keystrokes", "Нажатия клавиш движения"));
@@ -524,7 +675,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         list.add(new Module("HUD", "Armor HUD", "Иконки брони"));
         list.add(new Module("HUD", "Coordinates HUD", "Координаты XYZ"));
         list.add(new Module("Utilities", "Auto Sprint", "Автоматический бег при движении вперёд"));
-        list.add(new Module("Utilities", "Fast EXP", "Быстрое метание бутылок опыта")
+        list.add(new Module("Utilities", "Fast EXP", "Быстрое метание бутылок опыта (безопасные тики)")
             .opt(new Opt("fastExpDelay", "Задержка (тиков)", 1, 10, 0)));
         list.add(new Module("Utilities", "Auto Reconnect", "Автоподключение к последнему серверу"));
         return list;
@@ -578,6 +729,10 @@ public class PerryVisualsClient implements ClientModInitializer {
         settings.save();
     }
     static int getBind(String name) {
+        if (settings.moduleBinds != null) {
+            Integer v = settings.moduleBinds.get(name);
+            if (v != null) return v;
+        }
         switch (name) {
             case "Hit Particles": return settings.keyHitParticles;
             case "Jump Circles": return settings.keyJumpCircles;
@@ -587,12 +742,14 @@ public class PerryVisualsClient implements ClientModInitializer {
         }
     }
     static void setBind(String name, int key) {
+        if (settings.moduleBinds == null) settings.moduleBinds = new HashMap<String, Integer>();
+        settings.moduleBinds.put(name, key);
         switch (name) {
             case "Hit Particles": settings.keyHitParticles = key; break;
             case "Jump Circles": settings.keyJumpCircles = key; break;
             case "Full Bright": settings.keyFullBright = key; break;
             case "Auto Sprint": settings.keyAutoSprint = key; break;
-            default: return;
+            default: break;
         }
         settings.save();
     }
@@ -620,7 +777,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             case "trailColor": return colorIdx(settings.trailColor);
             case "hitboxColor": return colorIdx(settings.hitboxColor);
             case "crosshairColor": return colorIdx(settings.crosshairColor);
-            case "hudColor": return colorIdx(0xFFFFCA28);
+            case "hudColor": return colorIdx(settings.hudColor);
             default: return 0f;
         }
     }
@@ -648,15 +805,21 @@ public class PerryVisualsClient implements ClientModInitializer {
             case "trailColor": settings.trailColor = COLORS[colorIdx(v)]; break;
             case "hitboxColor": settings.hitboxColor = COLORS[colorIdx(v)]; break;
             case "crosshairColor": settings.crosshairColor = COLORS[colorIdx(v)]; break;
+            case "hudColor": settings.hudColor = COLORS[colorIdx(v)]; break;
             default: return;
         }
         settings.save();
     }
     static int colorIdx(float v) { return Math.max(0, Math.min(COLORS.length - 1, Math.round(v))); }
+    static String modeName(String key, int value) {
+        if ("hitParticleMode".equals(key)) return HIT_PARTICLE_NAMES[MathHelper.clamp(value, 0, HIT_PARTICLE_NAMES.length - 1)];
+        if ("jumpCircleMode".equals(key)) return JUMP_CIRCLE_NAMES[MathHelper.clamp(value, 0, JUMP_CIRCLE_NAMES.length - 1)];
+        return String.valueOf(value);
+    }
     static String keyName(int key) {
         if (key <= 0) return "НЕТ";
         String n = GLFW.glfwGetKeyName(key, 0);
-        if (n != null && !n.trim().isEmpty()) return n.toUpperCase();
+        if (n != null && !n.trim().isEmpty()) return n.toUpperCase(Locale.ROOT);
         switch (key) {
             case GLFW.GLFW_KEY_LEFT_SHIFT: return "LSHIFT";
             case GLFW.GLFW_KEY_RIGHT_SHIFT: return "RSHIFT";
@@ -674,6 +837,8 @@ public class PerryVisualsClient implements ClientModInitializer {
         private final String[] tabs = {"Визуал", "HUD", "Утилиты", "Конфиги"};
         private int tab = 0;
         private float tabAnim = 0f;
+        private final int[] tabXs = new int[4];
+        private final int[] tabWs = new int[4];
         private String search = "";
         private boolean searchFocused = false;
         private float scroll = 0f, targetScroll = 0f, scrollVel = 0f;
@@ -681,7 +846,8 @@ public class PerryVisualsClient implements ClientModInitializer {
         private String expanded = null;
         private String bindingModule = null;
         private final Map<String, Float> toggleAnim = new HashMap<String, Float>();
-        private long openedAt = System.currentTimeMillis();
+        private final long openedAt = System.currentTimeMillis();
+        private long closingAt = 0;
         private boolean closing = false;
         private final List<Bubble> bubbles = new ArrayList<Bubble>();
         private String configName = "myconfig";
@@ -698,7 +864,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             Random rnd = new Random();
             for (int i = 0; i < 22; i++) {
                 bubbles.add(new Bubble(rnd.nextFloat(), rnd.nextFloat(), 8 + rnd.nextFloat() * 18,
-                    0.08f + rnd.nextFloat() * 0.20f, 0.008f + rnd.nextFloat() * 0.022f));
+                    0.08f + rnd.nextFloat() * 0.20f, 0.08f + rnd.nextFloat() * 0.20f));
             }
         }
         private int panelW() { return Math.min(580, this.width - 30); }
@@ -707,28 +873,34 @@ public class PerryVisualsClient implements ClientModInitializer {
         private int top() { return (this.height - panelH()) / 2; }
         private int contentW() { return panelW() - 34; }
         private float openProgress() {
-            float t = (System.currentTimeMillis() - openedAt) / 220f;
-            if (closing) t = 1f - (System.currentTimeMillis() - openedAt + 220f) / 180f;
-            if (closing && t <= 0f) return 0f;
+            long now = System.currentTimeMillis();
+            float t = closing ? 1f - (now - closingAt) / 180f : (now - openedAt) / 220f;
             t = MathHelper.clamp(t, 0f, 1f);
             return (float) (1 - Math.pow(1 - t, 3)); // cubic ease-out
+        }
+        private void closeGui() {
+            if (!closing) { closing = true; closingAt = System.currentTimeMillis(); }
         }
 
         @Override
         public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            if (closing && openProgress() <= 0f) {
+            float p = openProgress();
+            if (closing && p <= 0.001f) {
                 MC.execute(() -> MC.setScreen(null));
                 return;
             }
-            float p = openProgress();
-            float scale = 0.90f + 0.10f * p;
-            int alpha = (int) (210 * p);
-            scrollVel += (targetScroll - scroll) * 0.22f;
-            scrollVel *= 0.72f;
-            scroll += scrollVel;
-            tabAnim += (tab - tabAnim) * 0.28f;
+            float scale = 0.85f + 0.15f * p;
             int l = left(), t = top(), w = panelW(), h = panelH();
-            ctx.fill(0, 0, this.width, this.height, ((int) (120 * p) << 24) | 0x090A0D);
+            int view = (t + h - 16) - (t + 86);
+            float maxScroll = Math.max(0f, contentHeight - view);
+            scrollVel += (targetScroll - scroll) * 0.18f;
+            scrollVel *= 0.74f;
+            scroll += scrollVel;
+            if (scroll < 0f) { scroll = 0f; scrollVel = 0f; }
+            if (scroll > maxScroll) { scroll = maxScroll; scrollVel = 0f; }
+            tabAnim += (tab - tabAnim) * 0.28f;
+
+            ctx.fill(0, 0, this.width, this.height, ((int) (150 * p) << 24) | 0x090A0D);
             ctx.getMatrices().push();
             ctx.getMatrices().translate(l + w / 2f, t + h / 2f, 0);
             ctx.getMatrices().scale(scale, scale, 1);
@@ -739,41 +911,49 @@ public class PerryVisualsClient implements ClientModInitializer {
                 float bx = b.x + (float) Math.sin(time * 0.6 + b.y * 10) * 0.015f;
                 int px = l + (int) (bx * w), py = t + (int) (by * h);
                 SmoothGui.drawRound(ctx, px - (int) b.r, py - (int) b.r, px + (int) b.r, py + (int) b.r,
-                    (int) b.r, 0x12FFCA28);
+                    (int) b.r, ((int) (22 * p) << 24) | 0xFFFFCA28);
             }
+            int panelAlpha = (int) (240 * p);
             SmoothGui.drawRoundBorder(ctx, l, t, l + w, t + h, 16,
-                (Math.min(255, alpha + 40) << 24) | 0x15171E, 0x66FFCA28);
-            SmoothGui.drawRound(ctx, l + 1, t + 1, l + w - 1, t + 5, 4, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "PERRY VISUALS", l + 18, t + 13, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "Чёрно-золотой клиент • ПКМ по модулю — настройки", l + 18, t + 30, 0xFF9AA0AA);
+                (panelAlpha << 24) | 0x15171E, ((int) (180 * p) << 24) | 0xFFCA28);
+            SmoothGui.drawRound(ctx, l + 1, t + 1, l + w - 1, t + 5, 4, ((int) (255 * p) << 24) | 0xFFCA28);
+            SmoothGui.drawText(ctx, "PERRY VISUALS", l + 18, t + 11, 0xFFFFCA28);
+            SmoothGui.drawText(ctx, "Чёрно-золотой клиент • ПКМ по модулю — настройки", l + 18, t + 29, 0xFF9AA0AA);
 
             int sx = l + w - 210, sy = t + 11, sw = 190, sh = 24;
             SmoothGui.drawRoundBorder(ctx, sx, sy, sx + sw, sy + sh, 9,
                 searchFocused ? 0xFF1F232D : 0xFF12141A, searchFocused ? 0xFFFFCA28 : 0xFF3A3F4C);
             String stext = search.isEmpty() && !searchFocused ? "Поиск модулей..."
                 : search + (searchFocused && ((System.currentTimeMillis() / 500) % 2 == 0) ? "|" : "");
-            SmoothGui.drawText(ctx, stext, sx + 9, sy + 4, search.isEmpty() && !searchFocused ? 0xFF777D8A : 0xFFF2F2F2);
+            SmoothGui.drawText(ctx, stext, sx + 9, sy + 3, search.isEmpty() && !searchFocused ? 0xFF777D8A : 0xFFF2F2F2);
 
             int tabsY = t + 52, tx = l + 16;
             for (int i = 0; i < tabs.length; i++) {
                 int tw = SmoothGui.textWidth(tabs[i]) + 22;
+                tabXs[i] = tx; tabWs[i] = tw;
                 boolean active = i == tab;
                 SmoothGui.drawRoundBorder(ctx, tx, tabsY, tx + tw, tabsY + 24, 9,
                     active ? 0xFFFFCA28 : 0xFF232733, active ? 0xFFFFE08A : 0xFF343944);
-                SmoothGui.drawText(ctx, tabs[i], tx + 11, tabsY + 4, active ? 0xFF14140F : 0xFFD5D7DD);
-                if (i == (int) tabAnim) SmoothGui.drawRound(ctx, tx + 4, tabsY + 26, tx + tw - 4, tabsY + 28, 1, 0xFFFFCA28);
+                SmoothGui.drawText(ctx, tabs[i], tx + 11, tabsY + 3, active ? 0xFF14140F : 0xFFD5D7DD);
                 tx += tw + 8;
             }
+            int lo = MathHelper.clamp((int) Math.floor(tabAnim), 0, tabs.length - 1);
+            int hi = Math.min(tabs.length - 1, lo + 1);
+            float frac = MathHelper.clamp(tabAnim - lo, 0f, 1f);
+            float indX = tabXs[lo] + (tabXs[hi] - tabXs[lo]) * frac;
+            float indW = tabWs[lo] + (tabWs[hi] - tabWs[lo]) * frac;
+            SmoothGui.drawRound(ctx, (int) indX + 6, tabsY + 25, (int) (indX + indW) - 6, tabsY + 28, 2, 0xFFFFCA28);
+
             int contentTop = t + 86, contentBottom = t + h - 16, contentW = contentW();
             ctx.enableScissor(l + 10, contentTop - 2, l + w - 10, contentBottom);
             if (!search.isEmpty() || tab < 3) renderModules(ctx, mouseX, mouseY, l, contentTop, contentBottom, contentW);
             else renderConfigs(ctx, mouseX, mouseY, l, contentTop, contentBottom, contentW);
             ctx.disableScissor();
-            if (contentHeight > contentBottom - contentTop) {
-                int view = contentBottom - contentTop;
-                int barH = Math.max(26, (int) (view * (view / (float) contentHeight)));
-                int maxScroll = Math.max(1, contentHeight - view);
-                int barY = contentTop + (int) ((view - barH) * (scroll / maxScroll));
+            int viewH = contentBottom - contentTop;
+            if (contentHeight > viewH) {
+                int barH = Math.max(26, (int) (viewH * (viewH / (float) contentHeight)));
+                int maxSc = Math.max(1, contentHeight - viewH);
+                int barY = contentTop + (int) ((viewH - barH) * (scroll / maxSc));
                 SmoothGui.drawRound(ctx, l + w - 10, contentTop, l + w - 6, contentBottom, 2, 0xFF1A1D25);
                 SmoothGui.drawRound(ctx, l + w - 10, barY, l + w - 6, barY + barH, 2, 0xFFFFCA28);
             }
@@ -785,6 +965,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         private void renderModules(DrawContext ctx, int mouseX, int mouseY, int l, int contentTop, int contentBottom, int contentW) {
             List<Module> list = filteredModules();
             int y = contentTop - (int) scroll;
+            int innerR = l + 16 + contentW - 14;
             for (Module m : list) {
                 boolean isExpanded = m.name.equals(expanded);
                 int cardH = 46 + (isExpanded ? 18 + m.opts.size() * 30 + 42 : 0);
@@ -795,37 +976,67 @@ public class PerryVisualsClient implements ClientModInitializer {
                 if (hover) SmoothGui.drawRound(ctx, l + 17, y + 1, l + 16 + contentW - 1, y + 3, 1, 0x33FFCA28);
                 SmoothGui.drawText(ctx, m.name, l + 28, y + 8, 0xFFF3F3F3);
                 SmoothGui.drawText(ctx, m.desc, l + 28, y + 25, 0xFF8D93A0);
-                drawToggle(ctx, l + 16 + contentW - 54, y + 11, 40, 22, getOn(m.name));
+                SmoothGui.drawText(ctx, getOn(m.name) ? "ВКЛ" : "ВЫКЛ", l + 16 + contentW - 102, y + 15,
+                    getOn(m.name) ? 0xFF7BE38A : 0xFF8D93A0);
+                drawToggle(ctx, l + 16 + contentW - 54, y + 11, 40, 22, getOn(m.name), m.name);
                 if (isExpanded) {
                     int sy = y + 62;
                     for (Opt opt : m.opts) {
-                        String label = opt.label;
-                        if (opt.type == 2) label += ": " + COLOR_NAMES[colorIdx(getOpt(opt.key))];
-                        else if (opt.type == 1) label += ": " + (int) getOpt(opt.key);
-                        else label += ": " + String.format(Locale.ROOT, "%.2f", getOpt(opt.key));
-                        SmoothGui.drawText(ctx, label, l + 30, sy, 0xFFE8D27A);
-                        drawSlider(ctx, l + 30, sy + 17, contentW - 176, getOpt(opt.key), opt.min, opt.max);
+                        if (opt.type == 0) {
+                            SmoothGui.drawText(ctx, opt.label, l + 30, sy, 0xFFE8D27A);
+                            String val = String.format(Locale.ROOT, "%.2f", getOpt(opt.key));
+                            SmoothGui.drawText(ctx, val, innerR - SmoothGui.textWidth(val), sy, 0xFFCFCFCF);
+                            drawSlider(ctx, l + 30, sy + 17, contentW - 190, getOpt(opt.key), opt.min, opt.max);
+                        } else if (opt.type == 1) {
+                            int idx = Math.round(getOpt(opt.key));
+                            String label = opt.label + ": " + modeName(opt.key, idx);
+                            SmoothGui.drawText(ctx, label, l + 30, sy + 6, 0xFFE8D27A);
+                            int ay = sy + 7, ah = 18, aw = 22;
+                            int rx2 = innerR, rx1 = rx2 - aw, lx2 = rx1 - 6, lx1 = lx2 - aw;
+                            boolean hl = in(mouseX, mouseY, lx1, ay, lx2, ay + ah);
+                            boolean hr = in(mouseX, mouseY, rx1, ay, rx2, ay + ah);
+                            SmoothGui.drawRoundBorder(ctx, lx1, ay, lx2, ay + ah, 6,
+                                hl ? 0xFF3A2E12 : 0xFF141720, hl ? 0xFFFFCA28 : 0xFF3A3F4C);
+                            SmoothGui.drawText(ctx, "<", lx1 + 8, ay + 1, 0xFFFFE08A);
+                            SmoothGui.drawRoundBorder(ctx, rx1, ay, rx2, ay + ah, 6,
+                                hr ? 0xFF3A2E12 : 0xFF141720, hr ? 0xFFFFCA28 : 0xFF3A3F4C);
+                            SmoothGui.drawText(ctx, ">", rx1 + 8, ay + 1, 0xFFFFE08A);
+                        } else {
+                            int idx = colorIdx(getOpt(opt.key));
+                            String label = opt.label + ": " + COLOR_NAMES[idx];
+                            SmoothGui.drawText(ctx, label, l + 30, sy + 6, 0xFFE8D27A);
+                            int swSize = 14, gap = 4;
+                            int total = COLORS.length * swSize + (COLORS.length - 1) * gap;
+                            int swx = innerR - total, swy = sy + 8;
+                            for (int i = 0; i < COLORS.length; i++) {
+                                boolean sel = idx == i;
+                                SmoothGui.drawRoundBorder(ctx, swx, swy, swx + swSize, swy + swSize, 4,
+                                    COLORS[i], sel ? 0xFFFFFFFF : 0x55000000);
+                                swx += swSize + gap;
+                            }
+                        }
                         sy += 30;
                     }
                     boolean binding = m.name.equals(bindingModule);
                     SmoothGui.drawRoundBorder(ctx, l + 30, sy + 2, l + 196, sy + 26, 8,
                         binding ? 0xFF3A2E12 : 0xFF141720, binding ? 0xFFFFCA28 : 0xFF3A3F4C);
                     SmoothGui.drawText(ctx, binding ? "Нажмите клавишу..." : "Бинд: " + keyName(getBind(m.name)),
-                        l + 38, sy + 7, binding ? 0xFFFFCA28 : 0xFFD8D8D8);
+                        l + 38, sy + 6, binding ? 0xFFFFCA28 : 0xFFD8D8D8);
                     SmoothGui.drawRoundBorder(ctx, l + 204, sy + 2, l + 278, sy + 26, 8, 0xFF1A1414, 0xFF6A3636);
-                    SmoothGui.drawText(ctx, "Сброс", l + 222, sy + 7, 0xFFE8A0A0);
-                    SmoothGui.drawText(ctx, "ПКМ — свернуть", l + 292, sy + 8, 0xFF7C8290);
+                    SmoothGui.drawText(ctx, "Сброс", l + 222, sy + 6, 0xFFE8A0A0);
+                    SmoothGui.drawText(ctx, "ПКМ — свернуть", l + 292, sy + 6, 0xFF7C8290);
                 }
                 y += cardH + 10;
             }
-            contentHeight = y - contentTop + (int) scroll;
+            contentHeight = Math.max(0, y - contentTop + (int) scroll);
         }
 
         private void renderConfigs(DrawContext ctx, int mouseX, int mouseY, int l, int contentTop, int contentBottom, int contentW) {
-            int y = contentTop - (int) scroll, x = l + 16, w = contentW;
-            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 170, 12, 0xFF1B1F28, 0xFF3A3320);
-            SmoothGui.drawText(ctx, "Локальные конфиги", x + 14, y + 10, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "Хранятся в ~/.perryvisuals/configs/", x + 14, y + 27, 0xFF8D93A0);
+            int x = l + 16, y = contentTop - (int) scroll, w = contentW;
+            // Local configs
+            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 188, 12, 0xFF1B1F28, 0xFF3A3320);
+            SmoothGui.drawText(ctx, "Локальные конфиги", x + 14, y + 8, 0xFFFFCA28);
+            SmoothGui.drawText(ctx, "Хранятся в ~/.perryvisuals/configs/", x + 14, y + 25, 0xFF8D93A0);
             SmoothGui.drawRoundBorder(ctx, x + 14, y + 42, x + w - 180, y + 66, 8,
                 configNameFocused ? 0xFF222733 : 0xFF12141A, configNameFocused ? 0xFFFFCA28 : 0xFF3A3F4C);
             SmoothGui.drawText(ctx, (configName.isEmpty() && !configNameFocused ? "Имя конфига..." : configName)
@@ -833,82 +1044,97 @@ public class PerryVisualsClient implements ClientModInitializer {
                 x + 22, y + 48, configName.isEmpty() && !configNameFocused ? 0xFF777D8A : 0xFFF2F2F2);
             drawBtn(ctx, x + w - 170, y + 42, x + w - 14, y + 66, "Сохранить", 0xFF2A2416, 0xFFFFCA28);
             List<String> locals = ConfigManager.listLocal();
+            int innerR = x + w - 14;
+            int d1 = innerR - 68, o2 = d1 - 4, o1 = o2 - 76, l2 = o1 - 4, l1 = l2 - 80;
             int ly = y + 76, shown = 0;
             for (String name : locals) {
                 if (shown >= 4) break;
                 SmoothGui.drawRound(ctx, x + 14, ly, x + w - 14, ly + 20, 6, 0xFF141720);
-                SmoothGui.drawText(ctx, name, x + 22, ly + 3, 0xFFE6E6E6);
-                drawSmallBtn(ctx, x + w - 210, ly + 2, x + w - 150, ly + 18, "Загрузить");
-                drawSmallBtn(ctx, x + w - 146, ly + 2, x + w - 92, ly + 18, "Перезап.");
-                drawSmallBtn(ctx, x + w - 88, ly + 2, x + w - 20, ly + 18, "Удалить", 0xFF5A3030);
+                String shortName = SmoothGui.textWidth(name) > (l1 - (x + 22) - 6)
+                    ? name.substring(0, Math.max(1, Math.min(name.length(), 8))) + "..." : name;
+                SmoothGui.drawText(ctx, shortName, x + 22, ly + 1, 0xFFE6E6E6);
+                drawSmallBtn(ctx, l1, ly + 2, l2, ly + 18, "Загрузить");
+                drawSmallBtn(ctx, o1, ly + 2, o2, ly + 18, "Перезап.");
+                drawSmallBtn(ctx, d1, ly + 2, innerR, ly + 18, "Удалить", 0xFF5A3030);
                 ly += 24; shown++;
             }
-            if (locals.isEmpty()) SmoothGui.drawText(ctx, "Пока нет сохранённых конфигов.", x + 22, ly + 3, 0xFF7C8290);
+            if (locals.isEmpty()) SmoothGui.drawText(ctx, "Пока нет сохранённых конфигов.", x + 22, ly + 1, 0xFF7C8290);
 
-            y += 184;
-            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 128, 12, 0xFF1B1F28, 0xFF3A3320);
-            SmoothGui.drawText(ctx, "Облачный код (лимит активаций)", x + 14, y + 10, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "Лимит:", x + 14, y + 32, 0xFFCFCFCF);
-            int bx = x + 80; int[] limits = {1, 2, 5, 10, -1};
-            String[] labels = {"1 раз", "2 раза", "5 раз", "10 раз", "Безлимит"};
+            // Cloud share
+            int sy = y + 196;
+            SmoothGui.drawRoundBorder(ctx, x, sy, x + w, sy + 146, 12, 0xFF1B1F28, 0xFF3A3320);
+            SmoothGui.drawText(ctx, "Поделиться конфигом (Создать код)", x + 14, sy + 8, 0xFFFFCA28);
+            SmoothGui.drawText(ctx, "Лимит активаций:", x + 14, sy + 30, 0xFFCFCFCF);
+            int bx = x + 142;
+            int[] limits = limits();
+            String[] labels = limitLabels();
             for (int i = 0; i < limits.length; i++) {
                 boolean sel = shareUses == limits[i];
-                int bw = SmoothGui.textWidth(labels[i]) + 16;
-                SmoothGui.drawRoundBorder(ctx, bx, y + 28, bx + bw, y + 46, 7,
+                int bw = SmoothGui.textWidth(labels[i]) + 18;
+                SmoothGui.drawRoundBorder(ctx, bx, sy + 27, bx + bw, sy + 45, 7,
                     sel ? 0xFFFFCA28 : 0xFF1A1D25, sel ? 0xFFFFE08A : 0xFF3A3F4C);
-                SmoothGui.drawText(ctx, labels[i], bx + 8, y + 32, sel ? 0xFF14140F : 0xFFD5D7DD);
+                SmoothGui.drawText(ctx, labels[i], bx + 9, sy + 30, sel ? 0xFF14140F : 0xFFD5D7DD);
                 bx += bw + 6;
             }
-            drawBtn(ctx, x + 14, y + 58, x + 220, y + 84, "Создать 6-значный код", 0xFF2A2416, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "Код действует на всех компьютерах: 6 цифр → облачный конфиг.", x + 14, y + 98, 0xFF8D93A0);
+            int createW = Math.max(170, Math.min(236, w - 28));
+            drawBtn(ctx, x + 14, sy + 55, x + 14 + createW, sy + 81, "Создать числовой код", 0xFF2A2416, 0xFFFFCA28);
+            boolean hasCode = !cloudCodeInput.isEmpty();
+            drawBtn(ctx, x + w - 118, sy + 55, x + w - 14, sy + 81, "Копировать", 0xFF20232C,
+                hasCode ? 0xFFBFC6D3 : 0xFF3A3F4C);
+            String codeShown = hasCode ? "Ваш код: " + cloudCodeInput : "Код появится здесь";
+            SmoothGui.drawText(ctx, codeShown, x + 14, sy + 87, hasCode ? 0xFF7BE38A : 0xFF777D8A);
+            SmoothGui.drawText(ctx, "Код действует на всех компьютерах (6 цифр — облачный конфиг).", x + 14, sy + 107, 0xFF8D93A0);
 
-            y += 140;
-            SmoothGui.drawRoundBorder(ctx, x, y, x + w, y + 122, 12, 0xFF1B1F28, 0xFF3A3320);
-            SmoothGui.drawText(ctx, "Активация по коду", x + 14, y + 10, 0xFFFFCA28);
-            SmoothGui.drawText(ctx, "Введите 6-значный код:", x + 14, y + 32, 0xFFCFCFCF);
-            SmoothGui.drawRoundBorder(ctx, x + 14, y + 48, x + 170, y + 72, 8,
+            // Apply code
+            int ay = sy + 154;
+            SmoothGui.drawRoundBorder(ctx, x, ay, x + w, ay + 124, 12, 0xFF1B1F28, 0xFF3A3320);
+            SmoothGui.drawText(ctx, "Активировать конфиг друга", x + 14, ay + 8, 0xFFFFCA28);
+            SmoothGui.drawText(ctx, "Введите 6-значный код:", x + 14, ay + 30, 0xFFCFCFCF);
+            int applyW = 120, copyW = 100, gap = 6;
+            int codeInputW = Math.min(150, Math.max(70, w - 28 - applyW - copyW - 2 * gap));
+            int ix1 = x + 14, ix2 = ix1 + codeInputW;
+            int ax1 = ix2 + gap, ax2 = ax1 + applyW;
+            int cx1 = ax2 + gap, cx2 = cx1 + copyW;
+            SmoothGui.drawRoundBorder(ctx, ix1, ay + 46, ix2, ay + 70, 8,
                 codeFocused ? 0xFF222733 : 0xFF12141A, codeFocused ? 0xFFFFCA28 : 0xFF3A3F4C);
             SmoothGui.drawText(ctx, (cloudCodeInput.isEmpty() && !codeFocused ? "000000" : cloudCodeInput)
                 + (codeFocused && ((System.currentTimeMillis() / 500) % 2 == 0) ? "|" : ""),
-                x + 24, y + 54, cloudCodeInput.isEmpty() && !codeFocused ? 0xFF777D8A : 0xFFF2F2F2);
-            drawBtn(ctx, x + 180, y + 48, x + 310, y + 72, "Активировать", 0xFF1F2A1F, 0xFF7BE38A);
-            drawBtn(ctx, x + 318, y + 48, x + 430, y + 72, "Копировать код", 0xFF20232C, 0xFFBFC6D3);
-            if (!configStatus.isEmpty()) SmoothGui.drawText(ctx, configStatus, x + 14, y + 90, configStatusColor);
-            y += 136;
-            contentHeight = y - contentTop + (int) scroll;
+                ix1 + 10, ay + 52, cloudCodeInput.isEmpty() && !codeFocused ? 0xFF777D8A : 0xFFF2F2F2);
+            drawBtn(ctx, ax1, ay + 46, ax2, ay + 70, "Применить код", 0xFF1F2A1F, 0xFF7BE38A);
+            drawBtn(ctx, cx1, ay + 46, cx2, ay + 70, "Копировать", 0xFF20232C, 0xFFBFC6D3);
+            if (!configStatus.isEmpty()) SmoothGui.drawText(ctx, configStatus, x + 14, ay + 84, configStatusColor);
+            contentHeight = Math.max(0, (ay + 124) - contentTop + (int) scroll);
         }
 
         private void renderHudDragOverlay(DrawContext ctx) {
-            drawHudOutline(ctx, "Watermark", settings.hudWatermarkX, settings.hudWatermarkY, 130, 18);
-            drawHudOutline(ctx, "Keystrokes", settings.hudKeystrokesX, settings.hudKeystrokesY, 52, 70);
-            drawHudOutline(ctx, "Potion HUD", settings.hudPotionX, settings.hudPotionY, 110, 48);
-            drawHudOutline(ctx, "Coordinates", settings.hudCoordsX, settings.hudCoordsY, 120, 18);
-            drawHudOutline(ctx, "Armor HUD", settings.hudArmorX, settings.hudArmorY, 76, 18);
-            drawHudOutline(ctx, "Target HUD", settings.hudTargetX, settings.hudTargetY, 132, 48);
-        }
-        private void drawHudOutline(DrawContext ctx, String name, int x, int y, int w, int h) {
-            boolean active = name.equals(draggingHud);
-            SmoothGui.drawRoundBorder(ctx, x - 3, y - 3, x + w + 3, y + h + 3, 6,
-                0x3315171E, active ? 0xFFFFCA28 : 0x55FFCA28);
-            SmoothGui.drawText(ctx, name, x, y - 16, 0xFFFFCA28);
+            for (String name : HUD_NAMES) {
+                int[] b = hudBox(name);
+                boolean active = name.equals(draggingHud);
+                SmoothGui.drawRoundBorder(ctx, b[0] - 3, b[1] - 3, b[0] + b[2] + 3, b[1] + b[3] + 3, 6,
+                    0x3315171E, active ? 0xFFFFCA28 : 0x55FFCA28);
+                SmoothGui.drawText(ctx, name, b[0], b[1] - 17, 0xFFFFCA28);
+            }
         }
         private void drawBtn(DrawContext ctx, int x1, int y1, int x2, int y2, String label, int bg, int border) {
             SmoothGui.drawRoundBorder(ctx, x1, y1, x2, y2, 8, bg, border);
-            SmoothGui.drawText(ctx, label, x1 + ((x2 - x1) - SmoothGui.textWidth(label)) / 2, y1 + 5, 0xFFF2F2F2);
+            SmoothGui.drawText(ctx, label, x1 + ((x2 - x1) - SmoothGui.textWidth(label)) / 2, y1 + 4, 0xFFF2F2F2);
         }
         private void drawSmallBtn(DrawContext ctx, int x1, int y1, int x2, int y2, String label) {
             drawSmallBtn(ctx, x1, y1, x2, y2, label, 0xFF3A3F4C);
         }
         private void drawSmallBtn(DrawContext ctx, int x1, int y1, int x2, int y2, String label, int border) {
             SmoothGui.drawRoundBorder(ctx, x1, y1, x2, y2, 5, 0xFF1A1D25, border);
-            SmoothGui.drawText(ctx, label, x1 + ((x2 - x1) - SmoothGui.textWidth(label)) / 2, y1 + 3, 0xFFE6E6E6);
+            SmoothGui.drawText(ctx, label, x1 + ((x2 - x1) - SmoothGui.textWidth(label)) / 2, y1 + 1, 0xFFE6E6E6);
         }
-        private void drawToggle(DrawContext ctx, int x, int y, int w, int h, boolean on) {
-            float anim = toggleAnim.containsKey("toggle") ? toggleAnim.get("toggle") : 0f;
-            float t = toggleAnim.computeIfAbsent("toggle", k -> on ? 1f : 0f);
+        private void drawToggle(DrawContext ctx, int x, int y, int w, int h, boolean on, String key) {
+            String animKey = "toggle:" + key;
+            float t = toggleAnim.containsKey(animKey) ? toggleAnim.get(animKey) : (on ? 1f : 0f);
             t += ((on ? 1f : 0f) - t) * 0.25f;
-            toggleAnim.put("toggle", t);
-            int bg = t > 0.5f ? 0xFF2ECC71 : 0xFFE74C3C;
+            toggleAnim.put(animKey, t);
+            int r = (int) (0xE7 + (0x2E - 0xE7) * t);
+            int g = (int) (0x4C + (0xCC - 0x4C) * t);
+            int b = (int) (0x3C + (0x71 - 0x3C) * t);
+            int bg = 0xFF000000 | (r << 16) | (g << 8) | b;
             SmoothGui.drawRound(ctx, x, y, x + w, y + h, h / 2, bg);
             int knob = h - 4;
             int kx = x + 2 + (int) ((w - knob - 4) * t);
@@ -947,25 +1173,16 @@ public class PerryVisualsClient implements ClientModInitializer {
                 for (int i = 0; i < tabs.length; i++) {
                     int tw = SmoothGui.textWidth(tabs[i]) + 22;
                     if (in(mx, my, tx, tabsY, tx + tw, tabsY + 24)) {
-                        tab = i; targetScroll = 0; scroll = 0; scrollVel = 0; expanded = null; return true;
+                        tab = i; targetScroll = 0; expanded = null; return true;
                     }
                     tx += tw + 8;
                 }
             }
-            if (tab == 1 && search.isEmpty() && button == 0 && !in(mx, my, l, t, l + w, t + h)) {
-                int[][] boxes = {
-                    {settings.hudWatermarkX, settings.hudWatermarkY, 130, 18},
-                    {settings.hudKeystrokesX, settings.hudKeystrokesY, 52, 70},
-                    {settings.hudPotionX, settings.hudPotionY, 110, 48},
-                    {settings.hudCoordsX, settings.hudCoordsY, 120, 18},
-                    {settings.hudArmorX, settings.hudArmorY, 76, 18},
-                    {settings.hudTargetX, settings.hudTargetY, 132, 48}
-                };
-                String[] names = {"Watermark", "Keystrokes", "Potion HUD", "Coordinates", "Armor HUD", "Target HUD"};
-                for (int i = 0; i < names.length; i++) {
-                    if (in(mx, my, boxes[i][0] - 4, boxes[i][1] - 18,
-                        boxes[i][0] + boxes[i][2] + 4, boxes[i][1] + boxes[i][3] + 4)) {
-                        draggingHud = names[i]; dragOffX = mx - boxes[i][0]; dragOffY = my - boxes[i][1];
+            if (tab == 1 && search.isEmpty() && button == 0) {
+                for (String name : HUD_NAMES) {
+                    int[] b = hudBox(name);
+                    if (in(mx, my, b[0] - 4, b[1] - 18, b[0] + b[2] + 4, b[1] + b[3] + 4)) {
+                        draggingHud = name; dragOffX = mx - b[0]; dragOffY = my - b[1];
                         return true;
                     }
                 }
@@ -978,6 +1195,7 @@ public class PerryVisualsClient implements ClientModInitializer {
 
         private boolean clickModules(double mx, double my, int button, int l, int contentTop, int contentW) {
             int y = contentTop - (int) scroll;
+            int innerR = l + 16 + contentW - 14;
             for (Module m : filteredModules()) {
                 boolean isExpanded = m.name.equals(expanded);
                 int cardH = 46 + (isExpanded ? 18 + m.opts.size() * 30 + 42 : 0);
@@ -986,23 +1204,51 @@ public class PerryVisualsClient implements ClientModInitializer {
                     if (button == 0 && in(mx, my, tx1, ty1, tx1 + 40, ty1 + 22)) {
                         setOn(m.name, !getOn(m.name)); return true;
                     }
-                    if (button == 1) { expanded = isExpanded ? null : m.name; return true; }
-                    if (isExpanded && button == 0) {
+                    if (isExpanded) {
                         int sy = y + 62;
                         for (Opt opt : m.opts) {
-                            int sliderX = l + 30, sliderY = sy + 17, sliderW = contentW - 176;
-                            if (in(mx, my, sliderX, sliderY - 4, sliderX + sliderW, sliderY + 10)) {
-                                float tval = MathHelper.clamp((float) (mx - sliderX) / (float) sliderW, 0f, 1f);
-                                setOpt(opt.key, opt.min + tval * (opt.max - opt.min));
-                                return true;
+                            if (opt.type == 0) {
+                                int sliderX = l + 30, sliderY = sy + 17, sliderW = contentW - 190;
+                                if (in(mx, my, sliderX, sliderY - 4, sliderX + sliderW, sliderY + 10)) {
+                                    float tval = MathHelper.clamp((float) (mx - sliderX) / (float) sliderW, 0f, 1f);
+                                    setOpt(opt.key, opt.min + tval * (opt.max - opt.min));
+                                    return true;
+                                }
+                            } else if (opt.type == 1) {
+                                int idx = Math.round(getOpt(opt.key));
+                                int ay = sy + 7, ah = 18, aw = 22;
+                                int rx2 = innerR, rx1 = rx2 - aw, lx2 = rx1 - 6, lx1 = lx2 - aw;
+                                if (in(mx, my, lx1, ay, lx2, ay + ah)) {
+                                    int max = Math.round(opt.max);
+                                    setOpt(opt.key, (idx - 1 + max + 1) % (max + 1));
+                                    return true;
+                                }
+                                if (in(mx, my, rx1, ay, rx2, ay + ah)) {
+                                    int max = Math.round(opt.max);
+                                    setOpt(opt.key, (idx + 1) % (max + 1));
+                                    return true;
+                                }
+                            } else {
+                                int idx = colorIdx(getOpt(opt.key));
+                                int swSize = 14, gap = 4;
+                                int total = COLORS.length * swSize + (COLORS.length - 1) * gap;
+                                int swx = innerR - total, swy = sy + 8;
+                                if (in(mx, my, swx, swy, swx + total, swy + swSize)) {
+                                    int chosen = (int) ((mx - swx) / (swSize + gap));
+                                    chosen = MathHelper.clamp(chosen, 0, COLORS.length - 1);
+                                    setOpt(opt.key, chosen);
+                                    return true;
+                                }
                             }
                             sy += 30;
                         }
                         if (in(mx, my, l + 30, sy + 2, l + 196, sy + 26)) { bindingModule = m.name; return true; }
-                        if (in(mx, my, l + 204, sy + 2, l + 278, sy + 26)) { setBind(m.name, 0); return true; }
+                        if (in(mx, my, l + 204, sy + 2, l + 278, sy + 26)) { setBind(m.name, 0); bindingModule = null; return true; }
+                        if (button == 1) { expanded = null; return true; }
                         return true;
                     }
-                    if (button == 0 && !isExpanded) { setOn(m.name, !getOn(m.name)); return true; }
+                    if (button == 1) { expanded = m.name; return true; }
+                    if (button == 0) { setOn(m.name, !getOn(m.name)); return true; }
                     return true;
                 }
                 y += cardH + 10;
@@ -1012,52 +1258,71 @@ public class PerryVisualsClient implements ClientModInitializer {
 
         private boolean clickConfigs(double mx, double my, int button, int l, int contentTop, int contentW) {
             if (button != 0) return false;
-            int y = contentTop - (int) scroll, x = l + 16, w = contentW;
+            int x = l + 16, y = contentTop - (int) scroll, w = contentW;
             configNameFocused = in(mx, my, x + 14, y + 42, x + w - 180, y + 66);
+            codeFocused = false;
             if (in(mx, my, x + w - 170, y + 42, x + w - 14, y + 66)) {
+                String name = configName.trim().isEmpty() ? "config" : configName.trim();
                 try {
-                    ConfigManager.saveLocal(configName.trim(), settings);
-                    configStatus = "Конфиг сохранён: " + configName.trim(); configStatusColor = 0xFF7BE38A;
-                } catch (Exception e) { configStatus = "Ошибка сохранения: " + e.getMessage(); configStatusColor = 0xFFE86A6A; }
+                    ConfigManager.saveLocal(name, settings);
+                    configStatus = "Конфиг сохранён: " + name; configStatusColor = 0xFF7BE38A;
+                } catch (Exception e) {
+                    configStatus = "Ошибка сохранения: " + e.getMessage(); configStatusColor = 0xFFE86A6A;
+                }
                 return true;
             }
             List<String> locals = ConfigManager.listLocal();
+            int innerR = x + w - 14;
+            int d1 = innerR - 68, o2 = d1 - 4, o1 = o2 - 76, l2 = o1 - 4, l1 = l2 - 80;
             int ly = y + 76, shown = 0;
             for (String name : locals) {
                 if (shown >= 4) break;
-                if (in(mx, my, x + w - 210, ly + 2, x + w - 150, ly + 18)) {
+                if (in(mx, my, l1, ly + 2, l2, ly + 18)) {
                     try {
-                        settings = ConfigManager.loadLocal(name);
-                        PerryVisualsClient.settings = settings; settings.save();
+                        PerryVisualsClient.settings = ConfigManager.loadLocal(name);
+                        PerryVisualsClient.settings.save();
                         configStatus = "Конфиг загружен: " + name; configStatusColor = 0xFF7BE38A;
-                    } catch (Exception e) { configStatus = "Не удалось загрузить конфиг"; configStatusColor = 0xFFE86A6A; }
+                    } catch (Exception e) {
+                        configStatus = "Не удалось загрузить конфиг"; configStatusColor = 0xFFE86A6A;
+                    }
                     return true;
                 }
-                if (in(mx, my, x + w - 146, ly + 2, x + w - 92, ly + 18)) {
+                if (in(mx, my, o1, ly + 2, o2, ly + 18)) {
                     try {
                         ConfigManager.saveLocal(name, settings);
                         configStatus = "Конфиг перезаписан: " + name; configStatusColor = 0xFF7BE38A;
-                    } catch (Exception e) { configStatus = "Не удалось перезаписать конфиг"; configStatusColor = 0xFFE86A6A; }
+                    } catch (Exception e) {
+                        configStatus = "Не удалось перезаписать конфиг"; configStatusColor = 0xFFE86A6A;
+                    }
                     return true;
                 }
-                if (in(mx, my, x + w - 88, ly + 2, x + w - 20, ly + 18)) {
+                if (in(mx, my, d1, ly + 2, innerR, ly + 18)) {
                     try {
                         ConfigManager.deleteLocal(name);
                         configStatus = "Конфиг удалён: " + name; configStatusColor = 0xFFFFD27A;
-                    } catch (Exception e) { configStatus = "Не удалось удалить конфиг"; configStatusColor = 0xFFE86A6A; }
+                    } catch (Exception e) {
+                        configStatus = "Не удалось удалить конфиг"; configStatusColor = 0xFFE86A6A;
+                    }
                     return true;
                 }
                 ly += 24; shown++;
             }
-            y += 184;
-            int bx = x + 80;
-            for (int i = 0; i < limits(); i++) {
-                int bw = SmoothGui.textWidth(limitLabels()[i]) + 16;
-                if (in(mx, my, bx, y + 28, bx + bw, y + 46)) { shareUses = limits()[i]; return true; }
+            int sy = y + 196;
+            int bx = x + 142;
+            int[] limits = limits();
+            String[] labels = limitLabels();
+            for (int i = 0; i < limits.length; i++) {
+                int bw = SmoothGui.textWidth(labels[i]) + 18;
+                if (in(mx, my, bx, sy + 27, bx + bw, sy + 45)) { shareUses = limits[i]; return true; }
                 bx += bw + 6;
             }
-            if (in(mx, my, x + 14, y + 58, x + 220, y + 84)) {
-                configStatus = "Создаём код..."; configStatusColor = 0xFFFFD27A;
+            int createW = Math.max(170, Math.min(236, w - 28));
+            if (in(mx, my, x + 14, sy + 55, x + 14 + createW, sy + 81)) {
+                if (cloudCodeInput.isEmpty()) {
+                    configStatus = "Создаём код..."; configStatusColor = 0xFFFFD27A;
+                } else {
+                    configStatus = "Создаём новый код..."; configStatusColor = 0xFFFFD27A;
+                }
                 final int uses = shareUses;
                 final Settings snap = GSON.fromJson(GSON.toJson(settings), Settings.class);
                 new Thread(() -> {
@@ -1065,19 +1330,40 @@ public class PerryVisualsClient implements ClientModInitializer {
                         ConfigManager.CloudResult r = ConfigManager.createCloudCode(snap, uses);
                         MC.execute(() -> {
                             cloudCodeInput = r.code;
-                            configStatus = "Код: " + r.code + " • осталось активаций: "
+                            configStatus = "Код создан: " + r.code + " • активаций: "
                                 + (r.usesLeft < 0 ? "безлимит" : r.usesLeft);
                             configStatusColor = 0xFF7BE38A;
                         });
                     } catch (Exception e) {
-                        MC.execute(() -> { configStatus = "Ошибка создания кода: " + e.getMessage(); configStatusColor = 0xFFE86A6A; });
+                        MC.execute(() -> {
+                            configStatus = "Ошибка создания кода: " + e.getMessage();
+                            configStatusColor = 0xFFE86A6A;
+                        });
                     }
                 }, "perry-config-upload").start();
                 return true;
             }
-            y += 140;
-            codeFocused = in(mx, my, x + 14, y + 48, x + 170, y + 72);
-            if (in(mx, my, x + 180, y + 48, x + 310, y + 72)) {
+            if (in(mx, my, x + w - 118, sy + 55, x + w - 14, sy + 81)) {
+                if (cloudCodeInput.trim().isEmpty()) {
+                    configStatus = "Сначала создайте числовой код."; configStatusColor = 0xFFE86A6A;
+                } else {
+                    try {
+                        MC.keyboard.setClipboard(cloudCodeInput.trim());
+                        configStatus = "Код скопирован!"; configStatusColor = 0xFF7BE38A;
+                    } catch (Exception e) {
+                        configStatus = "Не удалось скопировать код."; configStatusColor = 0xFFE86A6A;
+                    }
+                }
+                return true;
+            }
+            int ay = sy + 154;
+            int applyW = 120, copyW = 100, gap = 6;
+            int codeInputW = Math.min(150, Math.max(70, w - 28 - applyW - copyW - 2 * gap));
+            int ix1 = x + 14, ix2 = ix1 + codeInputW;
+            int ax1 = ix2 + gap, ax2 = ax1 + applyW;
+            int cx1 = ax2 + gap, cx2 = cx1 + copyW;
+            codeFocused = in(mx, my, ix1, ay + 46, ix2, ay + 70);
+            if (in(mx, my, ax1, ay + 46, ax2, ay + 70)) {
                 final String code = cloudCodeInput.trim();
                 if (!code.matches("\\d{6}")) {
                     configStatus = "Код должен содержать ровно 6 цифр."; configStatusColor = 0xFFE86A6A;
@@ -1089,7 +1375,8 @@ public class PerryVisualsClient implements ClientModInitializer {
                         ConfigManager.CloudResult r = ConfigManager.applyCloudCode(code);
                         MC.execute(() -> {
                             if ("LIMIT".equals(r.message)) {
-                                configStatus = "Лимит активаций этого кода исчерпан!"; configStatusColor = 0xFFE86A6A;
+                                configStatus = "Лимит использований этого кода исчерпан!";
+                                configStatusColor = 0xFFE86A6A;
                             } else {
                                 configStatus = "Конфиг применён! Осталось активаций: "
                                     + (r.usesLeft < 0 ? "безлимит" : r.usesLeft);
@@ -1098,18 +1385,25 @@ public class PerryVisualsClient implements ClientModInitializer {
                         });
                     } catch (Exception e) {
                         MC.execute(() -> {
-                            configStatus = "Код не найден или срок действия истёк.";
+                            configStatus = (e.getMessage() != null && !e.getMessage().isEmpty())
+                                ? e.getMessage() : "Код не найден или срок действия истёк.";
                             configStatusColor = 0xFFE86A6A;
                         });
                     }
                 }, "perry-config-apply").start();
                 return true;
             }
-            if (in(mx, my, x + 318, y + 48, x + 430, y + 72)) {
-                try {
-                    MC.keyboard.setClipboard(cloudCodeInput.trim());
-                    configStatus = "Код скопирован!"; configStatusColor = 0xFF7BE38A;
-                } catch (Exception e) { configStatus = "Не удалось скопировать код."; configStatusColor = 0xFFE86A6A; }
+            if (in(mx, my, cx1, ay + 46, cx2, ay + 70)) {
+                if (cloudCodeInput.trim().isEmpty()) {
+                    configStatus = "Нет кода для копирования."; configStatusColor = 0xFFE86A6A;
+                } else {
+                    try {
+                        MC.keyboard.setClipboard(cloudCodeInput.trim());
+                        configStatus = "Код скопирован!"; configStatusColor = 0xFF7BE38A;
+                    } catch (Exception e) {
+                        configStatus = "Не удалось скопировать код."; configStatusColor = 0xFFE86A6A;
+                    }
+                }
                 return true;
             }
             return false;
@@ -1119,8 +1413,7 @@ public class PerryVisualsClient implements ClientModInitializer {
 
         @Override
         public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-            if (button != 0) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
-            if (draggingHud != null) {
+            if (button == 0 && draggingHud != null) {
                 int nx = (int) (mouseX - dragOffX), ny = (int) (mouseY - dragOffY);
                 switch (draggingHud) {
                     case "Watermark": settings.hudWatermarkX = nx; settings.hudWatermarkY = ny; break;
@@ -1129,10 +1422,12 @@ public class PerryVisualsClient implements ClientModInitializer {
                     case "Coordinates": settings.hudCoordsX = nx; settings.hudCoordsY = ny; break;
                     case "Armor HUD": settings.hudArmorX = nx; settings.hudArmorY = ny; break;
                     case "Target HUD": settings.hudTargetX = nx; settings.hudTargetY = ny; break;
+                    default: break;
                 }
                 settings.save();
                 return true;
             }
+            if (button != 0) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
             double mx = mouseX, my = mouseY;
             int l = left(), t = top(), w = panelW(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 16;
             if (!in(mx, my, l + 16, contentTop, l + w - 16, contentBottom)) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
@@ -1144,11 +1439,13 @@ public class PerryVisualsClient implements ClientModInitializer {
                 if (isExpanded && in(mx, my, l + 16, y, l + 16 + contentW, y + cardH)) {
                     int sy = y + 62;
                     for (Opt opt : m.opts) {
-                        int sliderX = l + 30, sliderY = sy + 17, sliderW = contentW - 176;
-                        if (my >= sliderY - 8 && my <= sliderY + 14 && mx >= sliderX - 10 && mx <= sliderX + sliderW + 10) {
-                            float tval = MathHelper.clamp((float) (mx - sliderX) / (float) sliderW, 0f, 1f);
-                            setOpt(opt.key, opt.min + tval * (opt.max - opt.min));
-                            return true;
+                        if (opt.type == 0) {
+                            int sliderX = l + 30, sliderY = sy + 17, sliderW = contentW - 190;
+                            if (my >= sliderY - 8 && my <= sliderY + 14 && mx >= sliderX - 10 && mx <= sliderX + sliderW + 10) {
+                                float tval = MathHelper.clamp((float) (mx - sliderX) / (float) sliderW, 0f, 1f);
+                                setOpt(opt.key, opt.min + tval * (opt.max - opt.min));
+                                return true;
+                            }
                         }
                         sy += 30;
                     }
@@ -1167,7 +1464,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             int t = top(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 16;
             int view = contentBottom - contentTop;
             if (contentHeight > view) {
-                targetScroll = MathHelper.clamp(targetScroll - (float) (verticalAmount * 26), 0, Math.max(0, contentHeight - view));
+                targetScroll = MathHelper.clamp(targetScroll - (float) (verticalAmount * 40), 0, Math.max(0, contentHeight - view));
                 return true;
             }
             return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
@@ -1175,7 +1472,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         @Override
         public boolean charTyped(char chr, int modifiers) {
             if (searchFocused && !Character.isISOControl(chr) && search.length() < 40) {
-                search += chr; targetScroll = 0; scroll = 0; return true;
+                search += chr; targetScroll = 0; return true;
             }
             if (configNameFocused && (Character.isLetterOrDigit(chr) || chr == '_' || chr == '-' || chr == ' ') && configName.length() < 24) {
                 configName += chr; return true;
@@ -1196,7 +1493,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             }
             if (searchFocused) {
                 if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
-                    search = search.substring(0, search.length() - 1); targetScroll = 0; scroll = 0; return true;
+                    search = search.substring(0, search.length() - 1); targetScroll = 0; return true;
                 }
                 if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) { searchFocused = false; return true; }
             }
@@ -1213,8 +1510,7 @@ public class PerryVisualsClient implements ClientModInitializer {
                 if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_ENTER) { codeFocused = false; return true; }
             }
             if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
-                closing = true;
-                openedAt = System.currentTimeMillis() - 220L;
+                closeGui();
                 return true;
             }
             return super.keyPressed(keyCode, scanCode, modifiers);
@@ -1222,6 +1518,10 @@ public class PerryVisualsClient implements ClientModInitializer {
         @Override
         public boolean shouldPause() { return false; }
     }
-    static class Bubble { float x, y, r, a, speed; Bubble(float x, float y, float r, float a, float speed) {
-        this.x = x; this.y = y; this.r = r; this.a = a; this.speed = speed; } }
+    static class Bubble {
+        float x, y, r, a, speed;
+        Bubble(float x, float y, float r, float a, float speed) {
+            this.x = x; this.y = y; this.r = r; this.a = a; this.speed = speed;
+        }
+    }
 }

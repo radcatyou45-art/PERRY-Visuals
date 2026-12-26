@@ -280,6 +280,36 @@ function Dashboard({ onNavigate, selectedVersion, setSelectedVersion, selectedLo
   );
 }
 function RightPanel({ onNavigate, account }) {
+  const [copied, setCopied] = useState(false);
+  const openTelegram = async () => {
+    const url = 'https://t.me/suvik0';
+    try {
+      if (window.perryDesktop?.openExternal) {
+        await window.perryDesktop.openExternal(url);
+        return;
+      }
+    } catch {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+  const copyTelegram = async () => {
+    const text = '@suvik0';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch { return; }
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
   return (
     <aside className="right-panel">
       <div className="profile-card panel">
@@ -306,8 +336,8 @@ function RightPanel({ onNavigate, account }) {
         <h3>Здесь могла быть реклама<br /><span>твоего сервера!</span></h3>
         <p>Пиши в Telegram для размещения.</p>
         <div className="ad-actions">
-          <button className="ad-tg" onClick={() => window.open('https://t.me/suvik0','_blank')}>@suvik0 <ExternalLink size={13} /></button>
-          <button className="ad-copy" onClick={async(e)=>{ try{ await navigator.clipboard.writeText('@suvik0'); const el=e.currentTarget; const prev=el.textContent; el.textContent='Скопировано!'; setTimeout(()=>{el.textContent=prev;},1500); }catch{} }}>Копировать</button>
+          <button className="ad-tg" onClick={openTelegram}>@suvik0 <ExternalLink size={13} /></button>
+          <button className={`ad-copy ${copied ? 'copied' : ''}`} onClick={copyTelegram}>{copied ? 'Скопировано!' : 'Копировать'}</button>
         </div>
       </div>
       <div className="promo-card panel">

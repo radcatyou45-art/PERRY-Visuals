@@ -11,7 +11,7 @@ import ru.perry.visuals.PerryVisualsClient;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererAspectMixin {
-    @Inject(method = "getBasicProjectionMatrix", at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "getBasicProjectionMatrix", at = @At("RETURN"), cancellable = true)
     private void perry$applyAspectRatio(float fovDegrees, CallbackInfoReturnable<Matrix4f> cir) {
         if (PerryVisualsClient.settings == null || !PerryVisualsClient.settings.aspectRatio) return;
         MinecraftClient client = MinecraftClient.getInstance();

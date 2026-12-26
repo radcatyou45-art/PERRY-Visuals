@@ -95,7 +95,21 @@ function registerIpcHandlers() {
     return d.settings;
   });
   ipcMain.handle('perry:choose-game-directory', async () => { const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'], title: 'Папка данных' }); return r.canceled ? null : r.filePaths[0]; });
-  ipcMain.handle('perry:choose-java-path', async () => { const r = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], title: 'Выбрать javaw.exe', filters: [{ name: 'Java executable', extensions: ['exe'] }] }); return r.canceled ? null : r.filePaths[0]; });
+  ipcMain.handle('perry:open-external', async (_e, rawUrl) => {
+    const url = String(rawUrl || '').trim();
+    let parsed;
+    try { parsed = new URL(url); } catch { throw new Error('Некорректная ссылка.'); }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Разрешены только http/https ссылки.');
+    await shell.openExternal(parsed.toString());
+    return true;
+  });
+  ipcMain.handle('perry:choose-java-path', async () => {
+    const options = process.platform === 'win32'
+      ? { properties: ['openFile'], title: 'Выбрать javaw.exe', filters: [{ name: 'Java executable', extensions: ['exe'] }] }
+      : { properties: ['openFile'], title: 'Выбрать java' };
+    const r = await dialog.showOpenDialog(mainWindow, options);
+    return r.canceled ? null : r.filePaths[0];
+  });
   ipcMain.handle('perry:install-java', async (e, version) => installJavaForMinecraft(version, p => e.sender.send('perry:java-progress', p)));
   ipcMain.handle('perry:get-java-status', async (_e, version) => { const major = requiredMajorForMinecraft(version); return getInstalledJava(major); });
   ipcMain.handle('perry:open-game-folder', async (_e, v, k) => { const p = folder(v, k); const err = await shell.openPath(p); if (err) throw new Error(err); return p; });
@@ -169,7 +183,9 @@ function createWindow() {
     minHeight: 720,
     backgroundColor: '#0D0E12',
     title: 'PERRY Visuals',
-    icon: path.join(__dirname, '../build/icon.ico'),
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' }
+      : { icon: path.join(__dirname, '../build/icon.ico') }),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });

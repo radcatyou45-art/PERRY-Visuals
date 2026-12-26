@@ -19,13 +19,20 @@ function resolveManualJavaPath(requestedPath) {
   if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
     throw new Error(`Указанный путь к Java не найден или не является файлом: ${candidate}`);
   }
-  if (!['javaw.exe', 'java.exe'].includes(path.basename(candidate).toLowerCase())) {
-    throw new Error('Укажите полный путь к javaw.exe (или java.exe).');
+  const base = path.basename(candidate).toLowerCase();
+  const valid = process.platform === 'win32'
+    ? ['javaw.exe', 'java.exe'].includes(base)
+    : base === 'java';
+  if (!valid) {
+    throw new Error(process.platform === 'win32'
+      ? 'Укажите полный путь к javaw.exe (или java.exe).'
+      : 'Укажите полный путь к исполняемому файлу java.');
   }
   return candidate;
 }
 
 function getConsoleJavaPath(javawPath) {
+  if (process.platform !== 'win32') return javawPath;
   const sibling = path.join(path.dirname(javawPath), 'java.exe');
   return fs.existsSync(sibling) ? sibling : javawPath;
 }

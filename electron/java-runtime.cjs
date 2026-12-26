@@ -6,6 +6,10 @@ const { spawn } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { Readable } = require('node:stream');
 
+const IS_WIN = process.platform === 'win32';
+const PLATFORM_TAG = process.platform === 'darwin' ? 'mac' : IS_WIN ? 'windows' : 'linux';
+const ADOPTIUM_OS = process.platform === 'darwin' ? 'mac' : IS_WIN ? 'windows' : 'linux';
+const ARCH_TAG = process.arch === 'arm64' ? 'aarch64' : 'x64';
 const JAVA_ROOT = path.join(os.homedir(), '.perryvisuals', 'java');
 const CACHE_ROOT = path.join(os.homedir(), '.perryvisuals', 'cache', 'java');
 const JAVA_MAJOR_BY_MC = Object.freeze({ '1.16.5': 8, '1.21.4': 21, '1.21.11': 21 });
@@ -18,24 +22,31 @@ function requiredMajorForMinecraft(mcVersion) {
 
 function javaPaths(major) {
   const root = path.join(JAVA_ROOT, `temurin-${major}`);
+  const extension = IS_WIN ? 'zip' : 'tar.gz';
   return {
     root,
     marker: path.join(root, 'perry-java.json'),
-    archive: path.join(CACHE_ROOT, `temurin-${major}-windows-x64.zip`)
+    archive: path.join(CACHE_ROOT, `temurin-${major}-${PLATFORM_TAG}-${ARCH_TAG}.${extension}`)
   };
 }
 
+function consoleExecutablePath(primaryPath) {
+  if (!IS_WIN) return primaryPath;
+  const javaExe = path.join(path.dirname(primaryPath), 'java.exe');
+  return fs.existsSync(javaExe) ? javaExe : primaryPath;
+}
+
 async function getTemurinAsset(major) {
-  const url = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse`;
+  const url = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${ARCH_TAG}&image_type=jre&os=${ADOPTIUM_OS}&vendor=eclipse`;
   const response = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error(`Adoptium API вернул HTTP ${response.status} при поиске Java ${major}.`);
   const assets = await response.json();
   const asset = Array.isArray(assets) ? assets.find(item => item?.binary?.package?.link && item?.binary?.package?.checksum) : null;
-  if (!asset) throw new Error(`Adoptium не вернул Windows x64 JRE Java ${major}.`);
+  if (!asset) throw new Error(`Adoptium не вернул JRE Java ${major} для ${PLATFORM_TAG} ${ARCH_TAG}.`);
   return {
     url: asset.binary.package.link,
     checksum: String(asset.binary.package.checksum).toLowerCase(),
-    name: asset.binary.package.name || `temurin-${major}.zip`,
+    name: asset.binary.package.name || `temurin-${major}-${PLATFORM_TAG}-${ARCH_TAG}.${IS_WIN ? 'zip' : 'tar.gz'}`,
     version: asset.version?.semver || asset.version?.openjdk_version || String(major)
   };
 }
@@ -67,27 +78,40 @@ async function downloadAndVerify(asset, destination, onProgress = () => {}) {
   }
 }
 
-function extractZip(archive, destination) {
+function runCommand(command, args, label) {
   return new Promise((resolve, reject) => {
-    const child = spawn('tar.exe', ['-xf', archive, '-C', destination], { windowsHide: true });
+    const child = spawn(command, args, { windowsHide: true });
     let output = '';
     child.stdout?.on('data', chunk => { output += chunk.toString(); });
     child.stderr?.on('data', chunk => { output += chunk.toString(); });
-    child.once('error', error => reject(new Error(`Не удалось распаковать Java ZIP через tar.exe: ${error.message}`)));
+    child.once('error', error => reject(new Error(`Не удалось распаковать Java (${label}): ${error.message}`)));
     child.once('close', code => code === 0 ? resolve() : reject(new Error(`Распаковка Java завершилась с кодом ${code}. ${output.slice(-3000)}`)));
   });
 }
 
+function extractArchive(archive, destination) {
+  if (IS_WIN) {
+    const escape = value => String(value).replace(/'/g, "''");
+    const script = `Expand-Archive -LiteralPath '${escape(archive)}' -DestinationPath '${escape(destination)}' -Force`;
+    return runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], 'PowerShell Expand-Archive');
+  }
+  return runCommand('tar', ['-xzf', archive, '-C', destination], 'tar -xzf');
+}
+
 async function findJavaExecutables(root) {
   const matches = [];
+  const primaryNames = IS_WIN ? ['javaw.exe', 'java.exe'] : ['java'];
   async function walk(dir, depth = 0) {
     if (depth > 8) return;
     let entries;
     try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
-      if (entry.isFile() && entry.name.toLowerCase() === 'javaw.exe') matches.push(full);
-      else if (entry.isDirectory()) await walk(full, depth + 1);
+      const lower = entry.name.toLowerCase();
+      if (entry.isFile() && primaryNames.includes(lower)) {
+        if (IS_WIN && lower === 'javaw.exe') matches.unshift(full);
+        else matches.push(full);
+      } else if (entry.isDirectory()) await walk(full, depth + 1);
     }
   }
   await walk(root);
@@ -98,20 +122,19 @@ async function getInstalledJava(major) {
   const paths = javaPaths(major);
   try {
     const marker = JSON.parse(await fs.promises.readFile(paths.marker, 'utf8'));
-    if (marker.major === major && marker.javawPath && fs.existsSync(marker.javawPath)) {
-      const javaExe = path.join(path.dirname(marker.javawPath), 'java.exe');
-      return { major, javawPath: marker.javawPath, javaPath: fs.existsSync(javaExe) ? javaExe : marker.javawPath, root: paths.root, version: marker.version || String(major) };
+    const primaryPath = marker.javawPath || marker.javaPath;
+    if (marker.major === major && primaryPath && fs.existsSync(primaryPath)) {
+      return { major, javawPath: primaryPath, javaPath: consoleExecutablePath(primaryPath), root: paths.root, version: marker.version || String(major) };
     }
   } catch {}
-  const javawPath = await findJavaExecutables(paths.root);
-  if (!javawPath) return null;
-  const javaExe = path.join(path.dirname(javawPath), 'java.exe');
-  return { major, javawPath, javaPath: fs.existsSync(javaExe) ? javaExe : javawPath, root: paths.root, version: String(major) };
+  const primaryPath = await findJavaExecutables(paths.root);
+  if (!primaryPath) return null;
+  return { major, javawPath: primaryPath, javaPath: consoleExecutablePath(primaryPath), root: paths.root, version: String(major) };
 }
 
 async function ensureJavaForMinecraft(mcVersion, onProgress = () => {}) {
-  if (process.platform !== 'win32' || process.arch !== 'x64') {
-    throw new Error('Автоматическая установка Temurin сейчас настроена для Windows x64. Укажите Java вручную в настройках.');
+  if (!['win32', 'darwin', 'linux'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) {
+    throw new Error('Автоматическая установка Temurin поддерживается для Windows, macOS и Linux (x64/aarch64). Укажите Java вручную в настройках.');
   }
   const major = requiredMajorForMinecraft(mcVersion);
   const installed = await getInstalledJava(major);
@@ -133,23 +156,24 @@ async function ensureJavaForMinecraft(mcVersion, onProgress = () => {}) {
   await fs.promises.rm(tempRoot, { recursive: true, force: true });
   await fs.promises.mkdir(tempRoot, { recursive: true });
   onProgress({ stage: 'java', percent: 80, message: `Распаковываем Java ${major}…` });
-  await extractZip(paths.archive, tempRoot);
-  const extractedJavaw = await findJavaExecutables(tempRoot);
-  if (!extractedJavaw) {
+  await extractArchive(paths.archive, tempRoot);
+  const extractedPrimary = await findJavaExecutables(tempRoot);
+  const binaryLabel = IS_WIN ? 'bin\\javaw.exe' : 'bin/java';
+  if (!extractedPrimary) {
     await fs.promises.rm(tempRoot, { recursive: true, force: true });
-    throw new Error(`В архиве Temurin Java ${major} не найден bin\\javaw.exe.`);
+    throw new Error(`В архиве Temurin Java ${major} не найден ${binaryLabel}.`);
   }
 
   await fs.promises.rm(paths.root, { recursive: true, force: true });
   await fs.promises.rename(tempRoot, paths.root);
-  const relativeJavaw = path.relative(tempRoot, extractedJavaw);
-  const javawPath = path.join(paths.root, relativeJavaw);
-  const javaExe = path.join(path.dirname(javawPath), 'java.exe');
-  const marker = { major, version: asset.version, archive: asset.name, sha256: asset.checksum, javawPath, installedAt: new Date().toISOString() };
+  const relativePrimary = path.relative(tempRoot, extractedPrimary);
+  const primaryPath = path.join(paths.root, relativePrimary);
+  const javaPath = consoleExecutablePath(primaryPath);
+  const marker = { major, version: asset.version, archive: asset.name, sha256: asset.checksum, javawPath: primaryPath, javaPath, installedAt: new Date().toISOString() };
   await fs.promises.writeFile(paths.marker, JSON.stringify(marker, null, 2), 'utf8');
-  if (!fs.existsSync(javawPath)) throw new Error('Java распакована, но javaw.exe не найден по итоговому пути.');
+  if (!fs.existsSync(primaryPath)) throw new Error(`Java распакована, но ${binaryLabel} не найден по итоговому пути.`);
   onProgress({ stage: 'java', percent: 90, message: `Java ${major} установлена.` });
-  return { major, javawPath, javaPath: fs.existsSync(javaExe) ? javaExe : javawPath, root: paths.root, version: asset.version };
+  return { major, javawPath: primaryPath, javaPath, root: paths.root, version: asset.version };
 }
 
 async function installJavaForMinecraft(mcVersion, onProgress = () => {}) {
