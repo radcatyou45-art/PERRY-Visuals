@@ -332,7 +332,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             int baseCol = settings.hatColor;
             int midCol = mixColor(baseCol, 0xFFFFF2C0, 0.35f);
             int topCol = mixColor(baseCol, 0xFFFFFFFF, 0.7f);
-            int seg = 64;
+            int seg = 128;
             // base brim
             drawRing(line, e, px, py, pz, r, baseCol, 0.95f, seg);
             // middle ring of the cone
@@ -356,17 +356,17 @@ public class PerryVisualsClient implements ClientModInitializer {
                 float a = MathHelper.clamp(ring.alpha, 0f, 1f);
                 if (a <= 0f) continue;
                 if (ring.mode == 1) {
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.03, ring.z - cam.z, ring.radius * 0.58, col, a * 0.72f, 72);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 144);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.03, ring.z - cam.z, ring.radius * 0.58, col, a * 0.72f, 144);
                 } else if (ring.mode == 2) {
                     float pulse = 0.5f + 0.5f * (float) Math.sin(ring.age * 0.5f);
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 144);
                     drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.025, ring.z - cam.z,
-                        ring.radius * (0.48 + 0.22 * pulse), mixColor(col, 0xFFFFFF, 0.35f), a * (0.45f + 0.4f * pulse), 56);
+                        ring.radius * (0.48 + 0.22 * pulse), mixColor(col, 0xFFFFFF, 0.35f), a * (0.45f + 0.4f * pulse), 112);
                     drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.05, ring.z - cam.z,
-                        ring.radius * (0.72 - 0.16 * pulse), col, a * 0.42f, 56);
+                        ring.radius * (0.72 - 0.16 * pulse), col, a * 0.42f, 112);
                 } else {
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 144);
                 }
             }
         }

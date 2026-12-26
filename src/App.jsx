@@ -6,7 +6,7 @@ import {
   Gamepad2, CircleCheck, Copy, Check, Send, Zap, Trash2, Server, Wifi
 } from "lucide-react";
 
-const APP_VERSION = pkg.version || "1.3.11";
+const APP_VERSION = pkg.version || "1.3.12";
 
 const navItems = [
   { label: "Главная", icon: Home },
@@ -93,7 +93,13 @@ function ParticleField() {
       x: Math.random(), y: Math.random(), r: 1.2 + Math.random() * 3,
       v: 0.00016 + Math.random() * 0.00032, a: 0.06 + Math.random() * 0.18, drift: (Math.random() - 0.5) * 0.0002
     }));
-    const resize = () => { const p = canvas.parentElement; w = p.clientWidth; h = p.clientHeight; canvas.width = w; canvas.height = h; };
+    const resize = () => {
+      const p = canvas.parentElement;
+      w = Math.max(1, p.clientWidth); h = Math.max(1, p.clientHeight);
+      const scale = Math.min(window.devicePixelRatio || 1, 4);
+      canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    };
     resize();
     const draw = () => {
       ctx.clearRect(0, 0, w, h);
@@ -399,7 +405,7 @@ function createSkinRenderer(canvas) {
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 4);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (w !== state.width || h !== state.height) {
