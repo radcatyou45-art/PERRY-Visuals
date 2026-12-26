@@ -150,17 +150,46 @@ public final class SmoothGui {
         }
     }
 
+    public static int scaledTextWidth(String s, float scale) {
+        return (int) Math.ceil(textWidth(s) * scale);
+    }
+
+    public static void drawTextScaled(DrawContext ctx, String s, int x, int y, int color, float scale) {
+        if (!ready) init();
+        if (s == null || s.isEmpty()) return;
+        int ci = colorIndex(color);
+        float pen = 0f;
+        int fontW = CHARS.length * CELL_W, fontH = PALETTE.length * CELL_H;
+        int glyphW = Math.max(1, Math.round(CELL_W * scale));
+        int glyphH = Math.max(1, Math.round(CELL_H * scale));
+        for (int i = 0; i < s.length(); i++) {
+            Integer gi = CHAR_INDEX.get(s.charAt(i));
+            if (gi == null) gi = CHAR_INDEX.get('?');
+            if (gi == null) continue;
+            int adv = ADVANCE[gi];
+            blit(ctx, FONT_TEX, x + Math.round(pen) - 1, y, gi * CELL_W, ci * CELL_H,
+                glyphW, glyphH, CELL_W, CELL_H, fontW, fontH, 0xFFFFFFFF);
+            pen += (adv + 1) * scale;
+        }
+    }
+
     private static void slice(DrawContext ctx, int dx, int dy, int dw, int dh,
                               int su, int sv, int rw, int rh, int color) {
         blit(ctx, ROUND_TEX, dx, dy, su, sv, dw, dh, rw, rh, ROUND_SIZE, ROUND_SIZE, color);
     }
 
     public static void drawRound(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {
+        int w = x2 - x1, h = y2 - y1;
+        if (w <= 0 || h <= 0) return;
+        int c = Math.min(CORNER, Math.min(w / 2, h / 2));
+        drawRoundCorner(ctx, x1, y1, x2, y2, c, color);
+    }
+
+    private static void drawRoundCorner(DrawContext ctx, int x1, int y1, int x2, int y2, int c, int color) {
         if (!ready) init();
         int w = x2 - x1, h = y2 - y1;
         if (w <= 0 || h <= 0) return;
         if ((color >>> 24) == 0) return;
-        int c = Math.min(CORNER, Math.min(w / 2, h / 2));
         if (c <= 0) {
             slice(ctx, x1, y1, w, h, 16, 16, 32, 32, color);
             return;
@@ -188,6 +217,8 @@ public final class SmoothGui {
     }
 
     public static void drawCircle(DrawContext ctx, int cx, int cy, int radius, int color) {
-        drawRound(ctx, cx - radius, cy - radius, cx + radius, cy + radius, radius, color);
+        int r = Math.max(0, radius);
+        if (r <= 0) return;
+        drawRoundCorner(ctx, cx - r, cy - r, cx + r, cy + r, r, color);
     }
 }

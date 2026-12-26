@@ -63,9 +63,16 @@ public class PerryAccountScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        // 1.21.11 calls renderBackground once from Screen.renderWithTooltip before render().
+        // Never blur or call renderBackground again from render(), otherwise the frame blur guard throws.
+        ctx.fill(0, 0, this.width, this.height, 0xFF0D0E12);
+        ctx.fillGradient(0, 0, this.width, this.height, 0xFF12141B, 0xFF090A0E);
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        this.renderBackground(ctx, mouseX, mouseY, delta);
-        ctx.fill(0, 0, this.width, this.height, 0xA6090A0D);
+        super.render(ctx, mouseX, mouseY, delta);
         int[] p = panel();
         int l = p[0], t = p[1], w = p[2], h = p[3];
         SmoothGui.drawRoundBorder(ctx, l, t, l + w, t + h, 16, 0xF215171E, 0xCCFFCA28);
@@ -121,7 +128,6 @@ public class PerryAccountScreen extends Screen {
             applyHover ? 0xFFFFD45A : 0xFFFFCA28, applyHover ? 0xFFFFF0B8 : 0xFFFFE08A);
         String apply = "Применить";
         SmoothGui.drawText(ctx, apply, l + (w - SmoothGui.textWidth(apply)) / 2, t + h - 44, 0xFF14140F);
-        super.render(ctx, mouseX, mouseY, delta);
     }
 
     private static boolean in(double mx, double my, int x1, int y1, int x2, int y2) {

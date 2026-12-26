@@ -774,7 +774,7 @@ function applyLaunchArgumentsFix(launchArguments, context) {
   launchArguments.splice(insertAt, 0, ...properties);
 }
 
-async function launchMinecraft({ version, username = 'Player', javaPath = '', memory = 4096, gameDirectory = '', onProgress = () => {}, onLog = () => {}, onExitError = () => {}, onExit = () => {} }) {
+async function launchMinecraft({ version, username = 'Player', javaPath = '', memory = 4096, gameDirectory = '', serverAddress = '', onProgress = () => {}, onLog = () => {}, onExitError = () => {}, onExit = () => {} }) {
   if (!SUPPORTED.has(version)) throw new Error(`Minecraft ${version} не поддерживается.`);
   const safeUsername = String(username).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'Player';
   const home = os.homedir();
@@ -858,6 +858,25 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
   });
 
   const authorization = await Authenticator.getAuth(safeUsername);
+  const customArgs = [
+    '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=50', '-XX:+ParallelRefProcEnabled',
+    '-XX:+DisableExplicitGC', '-XX:G1ReservePercent=20',
+    '-XX:InitiatingHeapOccupancyPercent=15', '-XX:G1HeapRegionSize=8M',
+    '-XX:+UseStringDeduplication'
+  ];
+  const quickServer = String(serverAddress || '').trim();
+  if (quickServer) {
+    const [rawHost, rawPort] = quickServer.split(':');
+    const host = rawHost.replace(/[^A-Za-z0-9._-]/g, '');
+    const port = Number(rawPort || 25565);
+    if (host) {
+      if (version === '1.16.5') {
+        customArgs.push('--server', host, '--port', String(Number.isFinite(port) && port > 0 && port < 65536 ? port : 25565));
+      } else {
+        customArgs.push('--quickPlayMultiplayer', Number.isFinite(port) && port > 0 && port < 65536 && port !== 25565 ? `${host}:${port}` : host);
+      }
+    }
+  }
   const options = {
     authorization,
     root: gameRoot,
@@ -865,12 +884,7 @@ async function launchMinecraft({ version, username = 'Player', javaPath = '', me
     version: { number: version, type: 'release', custom: fabric.profileId },
     memory: { max: `${Math.max(2048, Math.min(Number(memory) || 4096, 16384))}M`, min: '1G' },
     overrides: { natives: nativesDir },
-    customArgs: [
-      '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=50', '-XX:+ParallelRefProcEnabled',
-      '-XX:+DisableExplicitGC', '-XX:G1ReservePercent=20',
-      '-XX:InitiatingHeapOccupancyPercent=15', '-XX:G1HeapRegionSize=8M',
-      '-XX:+UseStringDeduplication'
-    ]
+    customArgs
   };
 
   onProgress({ stage: 'launch', percent: 85, message: 'Запуск Minecraft...' });

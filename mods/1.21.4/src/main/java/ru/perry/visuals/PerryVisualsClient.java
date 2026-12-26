@@ -12,7 +12,6 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ServerAddress;
@@ -140,7 +139,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         reconnectAt = 0;
         if (lastServerAddress == null || lastServerAddress.isEmpty()) return;
         try {
-            ConnectScreen.connect(new TitleScreen(), MC, ServerAddress.parse(lastServerAddress),
+            ConnectScreen.connect(new PerryTitleScreen(), MC, ServerAddress.parse(lastServerAddress),
                 new ServerInfo("PERRY Reconnect", lastServerAddress, ServerInfo.ServerType.OTHER), false, null);
         } catch (Throwable t) {
             t.printStackTrace();
@@ -298,8 +297,8 @@ public class PerryVisualsClient implements ClientModInitializer {
                              double x1, double y1, double z1, double x2, double y2, double z2,
                              int col, float alpha) {
         float r = cr(col), g = cg(col), b = cb(col);
-        v.vertex(e, (float) x1, (float) y1, (float) z1).color(r, g, b, alpha);
-        v.vertex(e, (float) x2, (float) y2, (float) z2).color(r, g, b, alpha);
+        v.vertex(e, (float) x1, (float) y1, (float) z1).color(r, g, b, alpha).normal(e, 0.0f, 1.0f, 0.0f);
+        v.vertex(e, (float) x2, (float) y2, (float) z2).color(r, g, b, alpha).normal(e, 0.0f, 1.0f, 0.0f);
     }
 
     private static void drawRing(VertexConsumer v, MatrixStack.Entry e, double cx, double cy, double cz,
@@ -309,9 +308,9 @@ public class PerryVisualsClient implements ClientModInitializer {
             double a1 = Math.PI * 2 * i / seg;
             double a2 = Math.PI * 2 * (i + 1) / seg;
             v.vertex(e, (float) (cx + Math.cos(a1) * rad), (float) cy, (float) (cz + Math.sin(a1) * rad))
-                .color(r, g, b, alpha);
+                .color(r, g, b, alpha).normal(e, 0.0f, 1.0f, 0.0f);
             v.vertex(e, (float) (cx + Math.cos(a2) * rad), (float) cy, (float) (cz + Math.sin(a2) * rad))
-                .color(r, g, b, alpha);
+                .color(r, g, b, alpha).normal(e, 0.0f, 1.0f, 0.0f);
         }
     }
 
@@ -409,8 +408,10 @@ public class PerryVisualsClient implements ClientModInitializer {
     private static void Line3D(VertexConsumer v, MatrixStack.Entry e,
                                double x1, double y1, double z1, double x2, double y2, double z2,
                                int c1, int c2, float alpha) {
-        v.vertex(e, (float) x1, (float) y1, (float) z1).color(cr(c1), cg(c1), cb(c1), alpha);
-        v.vertex(e, (float) x2, (float) y2, (float) z2).color(cr(c2), cg(c2), cb(c2), alpha);
+        v.vertex(e, (float) x1, (float) y1, (float) z1).color(cr(c1), cg(c1), cb(c1), alpha)
+            .normal(e, 0.0f, 1.0f, 0.0f);
+        v.vertex(e, (float) x2, (float) y2, (float) z2).color(cr(c2), cg(c2), cb(c2), alpha)
+            .normal(e, 0.0f, 1.0f, 0.0f);
     }
 
     private static void drawWire(VertexConsumer line, MatrixStack.Entry e,
@@ -421,8 +422,8 @@ public class PerryVisualsClient implements ClientModInitializer {
         int[][] edges = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
         for (int[] edge : edges) {
             float[] p = c[edge[0]], q = c[edge[1]];
-            line.vertex(e, p[0], p[1], p[2]).color(r, g, b, a);
-            line.vertex(e, q[0], q[1], q[2]).color(r, g, b, a);
+            line.vertex(e, p[0], p[1], p[2]).color(r, g, b, a).normal(e, 0.0f, 1.0f, 0.0f);
+            line.vertex(e, q[0], q[1], q[2]).color(r, g, b, a).normal(e, 0.0f, 1.0f, 0.0f);
         }
     }
 
@@ -860,7 +861,15 @@ public class PerryVisualsClient implements ClientModInitializer {
         private double dragOffX = 0, dragOffY = 0;
 
         PerryClickGui() {
+            this(0);
+        }
+
+        PerryClickGui(int initialTab) {
             super(Text.literal("PERRY Visuals"));
+            if (initialTab < 0) initialTab = 0;
+            if (initialTab >= tabs.length) initialTab = tabs.length - 1;
+            this.tab = initialTab;
+            this.tabAnim = initialTab;
             Random rnd = new Random();
             for (int i = 0; i < 22; i++) {
                 bubbles.add(new Bubble(rnd.nextFloat(), rnd.nextFloat(), 8 + rnd.nextFloat() * 18,

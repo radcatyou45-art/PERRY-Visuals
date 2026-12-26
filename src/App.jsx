@@ -1,29 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import pkg from "../package.json";
 import {
   Home, Layers3, Package, UserRound, Eye, Activity, Wrench, Settings,
-  Play, ChevronDown, ChevronRight, Plus, Clock3, Newspaper, Wifi, ShieldCheck,
-  Zap, ExternalLink, MoreHorizontal, Sparkles, Download, Gamepad2, CircleCheck,
-  ArrowUpRight, Search, Bell, Check
+  Play, ChevronRight, Plus, ShieldCheck, ExternalLink, Sparkles, Download,
+  Gamepad2, CircleCheck, Copy, Check, Send, Zap, Trash2, Server, Wifi
 } from "lucide-react";
+
+const APP_VERSION = pkg.version || "1.3.9";
 
 const navItems = [
   { label: "Главная", icon: Home },
   { label: "Версии", icon: Layers3 },
   { label: "Сборки", icon: Package },
   { label: "Аккаунт", icon: UserRound },
-  { label: "Visuals", icon: Eye, group: "МОДУЛИ PERRY" },
+  { label: "Visuals", icon: Eye, divider: true },
   { label: "HUD", icon: Activity },
   { label: "Utilities", icon: Wrench },
-  { label: "Настройки", icon: Settings, group: "СИСТЕМА" }
+  { label: "Настройки", icon: Settings, divider: true }
 ];
 
 const versions = ["1.16.5", "1.21.4", "1.21.11"];
-const loaders = ["Fabric"];
 
-const packs = [
-  { name: "PERRY Visuals", version: "1.21.11", tag: "НОВЕЙШАЯ", desc: "Основная сборка с полным набором визуальных функций.", tone: "gold", icon: Sparkles },
-  { name: "PERRY Visuals Legacy", version: "1.16.5", tag: "LEGACY", desc: "Классическая версия для старых серверов и привычного PvP.", tone: "slate", icon: Gamepad2 },
-  { name: "PERRY Visuals", version: "1.21.4", tag: "STABLE", desc: "Стабильная сборка для актуальной игры.", tone: "green", icon: ShieldCheck }
+const quickServers = [
+  { name: "FunTime", host: "funtime.su", online: "2 481", mode: "Анархия", version: "1.16.5", letter: "F", tone: "gold" },
+  { name: "ReallyWorld", host: "reallyworld.ru", online: "1 904", mode: "Выживание", version: "1.21.4", letter: "R", tone: "amber" },
+  { name: "HolyWorld", host: "holyworld.ru", online: "3 120", mode: "Гриферский", version: "1.21.4", letter: "H", tone: "green" },
+  { name: "MineBlaze", host: "mineblaze.net", online: "876", mode: "Анархия", version: "1.21.11", letter: "M", tone: "red" }
 ];
 
 function PerryCrown({ size = 38, className = "" }) {
@@ -87,9 +89,9 @@ function ParticleField() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     let w = 0, h = 0, raf = 0;
-    const particles = Array.from({ length: 34 }, () => ({
-      x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3.5,
-      v: 0.00018 + Math.random() * 0.00035, a: 0.08 + Math.random() * 0.22, drift: (Math.random() - 0.5) * 0.0002
+    const particles = Array.from({ length: 32 }, () => ({
+      x: Math.random(), y: Math.random(), r: 1.2 + Math.random() * 3,
+      v: 0.00016 + Math.random() * 0.00032, a: 0.06 + Math.random() * 0.18, drift: (Math.random() - 0.5) * 0.0002
     }));
     const resize = () => { const p = canvas.parentElement; w = p.clientWidth; h = p.clientHeight; canvas.width = w; canvas.height = h; };
     resize();
@@ -105,7 +107,7 @@ function ParticleField() {
         g.addColorStop(1, 'rgba(255,202,40,0)');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(x, y, p.r * 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = `rgba(255,225,140,${Math.min(0.8, p.a + 0.15)})`;
+        ctx.fillStyle = `rgba(255,225,140,${Math.min(0.7, p.a + 0.14)})`;
         ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       raf = requestAnimationFrame(draw);
@@ -117,62 +119,476 @@ function ParticleField() {
   return <canvas ref={ref} className="particle-field" aria-hidden="true" />;
 }
 
-function SelectBox({ label, icon, value, options, onChange }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
+/* ------------------------------------------------------------------ */
+/* Self-contained WebGL Minecraft skin viewer (64x64 classic skin)     */
+/* ------------------------------------------------------------------ */
+
+const M4 = {
+  mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        let sum = 0;
+        for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
+        o[c * 4 + r] = sum;
+      }
+    }
+    return o;
+  },
+  perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  },
+  translate(x, y, z) {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  },
+  scale(s) {
+    return new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1]);
+  },
+  rotX(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+  },
+  rotY(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+  }
+};
+
+const SKIN_PARTS = [
+  // head, body, right arm, left arm, right leg, left leg
+  { x: -4, y: 24, z: -4, w: 8, h: 8, d: 8, u: 0, v: 0, ou: 32, ov: 0, inflate: 0.5 },
+  { x: -4, y: 12, z: -2, w: 8, h: 12, d: 4, u: 16, v: 16, ou: 16, ov: 32, inflate: 0.25 },
+  { x: -8, y: 12, z: -2, w: 4, h: 12, d: 4, u: 40, v: 16, ou: 40, ov: 32, inflate: 0.25 },
+  { x: 4, y: 12, z: -2, w: 4, h: 12, d: 4, u: 32, v: 48, ou: 48, ov: 48, inflate: 0.25 },
+  { x: -4, y: 0, z: -2, w: 4, h: 12, d: 4, u: 0, v: 16, ou: 0, ov: 32, inflate: 0.25 },
+  { x: 0, y: 0, z: -2, w: 4, h: 12, d: 4, u: 16, v: 48, ou: 0, ov: 48, inflate: 0.25 }
+];
+
+function buildSkinGeometry() {
+  const out = [];
+
+  const addFace = (p1, p2, p3, p4, n, rect) => {
+    const [u, v, rw, rh] = rect;
+    const u0 = u / 64, u1 = (u + rw) / 64;
+    const vt = 1 - v / 64, vb = 1 - (v + rh) / 64;
+    const pts = [p1, p2, p3, p4];
+    const uvs = [[u0, vt], [u1, vt], [u1, vb], [u0, vb]];
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      out.push(pts[i][0], pts[i][1], pts[i][2], n[0], n[1], n[2], uvs[i][0], uvs[i][1]);
+    }
+  };
+
+  const addBox = (part, u, v, inflate) => {
+    const { w, h, d } = part;
+    const x0 = part.x - inflate, x1 = part.x + w + inflate;
+    const y0 = part.y - inflate, y1 = part.y + h + inflate;
+    const z0 = part.z - inflate, z1 = part.z + d + inflate;
+
+    // top +Y, bottom -Y
+    addFace([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], [u + d, v, w, d]);
+    addFace([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], [0, -1, 0], [u + d + w, v, w, d]);
+    // character right (-X), front (+Z), character left (+X), back (-Z)
+    addFace([x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0], [-1, 0, 0], [u, v + d, d, h]);
+    addFace([x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1], [0, 0, 1], [u + d, v + d, w, h]);
+    addFace([x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1], [1, 0, 0], [u + d + w, v + d, d, h]);
+    addFace([x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0], [0, 0, -1], [u + d + w + d, v + d, w, h]);
+  };
+
+  for (const part of SKIN_PARTS) {
+    addBox(part, part.u, part.v, 0);
+    addBox(part, part.ou, part.ov, part.inflate);
+  }
+  return new Float32Array(out);
+}
+
+function fillTexRect(ctx, color, x, y, w, h) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function paintBoxTex(ctx, u, v, w, h, d, painter) {
+  painter(ctx, u + d, v, w, d, 'top');
+  painter(ctx, u + d + w, v, w, d, 'bottom');
+  painter(ctx, u, v + d, d, h, 'right');
+  painter(ctx, u + d, v + d, w, h, 'front');
+  painter(ctx, u + d + w, v + d, d, h, 'left');
+  painter(ctx, u + d + w + d, v + d, w, h, 'back');
+}
+
+let defaultSkinCanvas = null;
+function getDefaultSkinCanvas() {
+  if (defaultSkinCanvas) return defaultSkinCanvas;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 64, 64);
+  const SKIN = '#d7a37a', SKIN_DARK = '#b8835d', HAIR = '#2a1a12', INK = '#15171e', PANTS = '#1b1e27', GOLD = '#ffca28';
+
+  // Head base
+  paintBoxTex(ctx, 0, 0, 8, 8, 8, (c, x, y, w, h, face) => {
+    fillTexRect(c, SKIN, x, y, w, h);
+    if (face === 'top') {
+      fillTexRect(c, HAIR, x, y, w, h);
+      fillTexRect(c, GOLD, x + 1, y + 2, w - 2, 1);
+    } else if (face === 'bottom') {
+      fillTexRect(c, SKIN_DARK, x, y, w, h);
+    } else {
+      fillTexRect(c, HAIR, x, y, w, 2);
+      if (face === 'front') {
+        fillTexRect(c, '#f4f4f4', x + 1, y + 4, 2, 1);
+        fillTexRect(c, '#f4f4f4', x + 5, y + 4, 2, 1);
+        fillTexRect(c, '#1a1a1a', x + 2, y + 4, 1, 1);
+        fillTexRect(c, '#1a1a1a', x + 5, y + 4, 1, 1);
+        fillTexRect(c, '#8f5c46', x + 3, y + 6, 2, 1);
+      }
+      if (face === 'back') fillTexRect(c, HAIR, x, y, w, 4);
+    }
+  });
+  // Head overlay: gold crown band
+  paintBoxTex(ctx, 32, 0, 8, 8, 8, (c, x, y, w, h, face) => {
+    if (face === 'front' || face === 'back' || face === 'left' || face === 'right') {
+      fillTexRect(c, GOLD, x, y, w, 2);
+      fillTexRect(c, '#ffe08a', x, y, w, 1);
+    }
+    if (face === 'front') {
+      fillTexRect(c, GOLD, x + 1, y - 1, 1, 1);
+      fillTexRect(c, GOLD, x + 4, y - 1, 1, 1);
+      fillTexRect(c, GOLD, x + 6, y - 1, 1, 1);
+      fillTexRect(c, '#ff4d4d', x + 3, y, 2, 1);
+    }
+    if (face === 'top') fillTexRect(c, '#e2b024', x, y, w, h);
+  });
+  // Body base: black hoodie with gold trim
+  paintBoxTex(ctx, 16, 16, 8, 12, 4, (c, x, y, w, h, face) => {
+    fillTexRect(c, INK, x, y, w, h);
+    if (face === 'front') {
+      fillTexRect(c, GOLD, x + 3, y, 2, h);
+      fillTexRect(c, GOLD, x, y + h - 2, w, 2);
+      fillTexRect(c, '#232833', x + 1, y + 1, 2, 2);
+      fillTexRect(c, '#232833', x + 5, y + 1, 2, 2);
+    }
+    if (face === 'top') fillTexRect(c, '#232833', x, y, w, h);
+    if (face === 'back') fillTexRect(c, GOLD, x, y + 3, w, 1);
+  });
+  // Arms: black sleeves + skin hands
+  const armPainter = (c, x, y, w, h, face) => {
+    if (face === 'top') { fillTexRect(c, INK, x, y, w, h); return; }
+    if (face === 'bottom') { fillTexRect(c, SKIN_DARK, x, y, w, h); return; }
+    fillTexRect(c, SKIN, x, y, w, h);
+    fillTexRect(c, INK, x, y, w, Math.floor(h * 0.58));
+    fillTexRect(c, GOLD, x, y + Math.floor(h * 0.58), w, 1);
+  };
+  paintBoxTex(ctx, 40, 16, 4, 12, 4, armPainter);
+  paintBoxTex(ctx, 32, 48, 4, 12, 4, armPainter);
+  // Legs: dark pants + black shoes with gold accent
+  const legPainter = (c, x, y, w, h, face) => {
+    if (face === 'top') { fillTexRect(c, PANTS, x, y, w, h); return; }
+    if (face === 'bottom') { fillTexRect(c, '#0d0e12', x, y, w, h); return; }
+    fillTexRect(c, PANTS, x, y, w, h);
+    fillTexRect(c, '#0d0e12', x, y + h - 3, w, 3);
+    if (face === 'front') fillTexRect(c, GOLD, x, y + h - 3, w, 1);
+  };
+  paintBoxTex(ctx, 0, 16, 4, 12, 4, legPainter);
+  paintBoxTex(ctx, 16, 48, 4, 12, 4, legPainter);
+
+  defaultSkinCanvas = canvas;
+  return canvas;
+}
+
+function createSkinRenderer(canvas) {
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false }) ||
+    canvas.getContext('experimental-webgl', { alpha: true, antialias: true });
+  if (!gl) return null;
+
+  const compile = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      gl.deleteShader(shader);
+      return null;
+    }
+    return shader;
+  };
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec3 aNormal;
+    attribute vec2 aUv;
+    uniform mat4 uProj;
+    uniform mat4 uModel;
+    varying vec2 vUv;
+    varying float vLight;
+    void main() {
+      gl_Position = uProj * uModel * vec4(aPos, 1.0);
+      vUv = aUv;
+      vec3 n = normalize(mat3(uModel) * aNormal);
+      vec3 lightDir = normalize(vec3(-0.35, 0.75, 0.65));
+      vLight = 0.68 + 0.32 * max(dot(n, lightDir), 0.0);
+    }`;
+  const fsSource = `
+    precision mediump float;
+    varying vec2 vUv;
+    varying float vLight;
+    uniform sampler2D uTex;
+    uniform float uAlpha;
+    void main() {
+      vec4 c = texture2D(uTex, vUv);
+      if (c.a < 0.06) discard;
+      gl_FragColor = vec4(c.rgb * vLight, c.a * uAlpha);
+    }`;
+  const vs = compile(gl.VERTEX_SHADER, vsSource);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+  if (!vs || !fs) return null;
+  const program = gl.createProgram();
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+
+  const geometry = buildSkinGeometry();
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, geometry, gl.STATIC_DRAW);
+  const stride = 8 * 4;
+  const aPos = gl.getAttribLocation(program, 'aPos');
+  const aNormal = gl.getAttribLocation(program, 'aNormal');
+  const aUv = gl.getAttribLocation(program, 'aUv');
+  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+  gl.enableVertexAttribArray(aNormal); gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, stride, 12);
+  gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, stride, 24);
+
+  const uProj = gl.getUniformLocation(program, 'uProj');
+  const uModel = gl.getUniformLocation(program, 'uModel');
+  const uTex = gl.getUniformLocation(program, 'uTex');
+  const uAlpha = gl.getUniformLocation(program, 'uAlpha');
+  gl.uniform1i(uTex, 0);
+
+  const texture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+  const setTexture = source => {
+    if (!source) return;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  };
+  setTexture(getDefaultSkinCanvas());
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.CULL_FACE);
+
+  const state = {
+    yaw: -0.48, pitch: 0.1, dragging: false, lastX: 0, lastY: 0, velYaw: 0,
+    raf: 0, disposed: false, lastTime: performance.now(), width: 0, height: 0
+  };
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (w !== state.width || h !== state.height) {
+      state.width = w; state.height = h;
+      canvas.width = w; canvas.height = h;
+    }
+  };
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  observer?.observe(canvas);
+  resize();
+
+  const onPointerDown = e => {
+    state.dragging = true;
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    state.velYaw = 0;
+    canvas.setPointerCapture?.(e.pointerId);
+    canvas.classList.add('grabbing');
+  };
+  const onPointerMove = e => {
+    if (!state.dragging) return;
+    const dx = e.clientX - state.lastX;
+    const dy = e.clientY - state.lastY;
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    state.yaw += dx * 0.011;
+    state.pitch = Math.max(-0.55, Math.min(0.55, state.pitch + dy * 0.008));
+    state.velYaw = dx * 0.011;
+  };
+  const onPointerUp = e => {
+    state.dragging = false;
+    canvas.releasePointerCapture?.(e.pointerId);
+    canvas.classList.remove('grabbing');
+  };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+
+  const frame = now => {
+    if (state.disposed) return;
+    const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+    if (!state.dragging) {
+      if (Math.abs(state.velYaw) > 0.0015) {
+        state.yaw += state.velYaw;
+        state.velYaw *= 0.93;
+      } else {
+        state.yaw += 0.34 * dt;
+      }
+    }
+    resize();
+    gl.viewport(0, 0, state.width, state.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const aspect = state.width / Math.max(1, state.height);
+    const proj = M4.perspective(32 * Math.PI / 180, aspect, 0.1, 250);
+    const bob = Math.sin(now / 900) * 0.55;
+    const view = M4.translate(0, 0, -70);
+    const model = M4.mul(
+      M4.mul(view, M4.mul(M4.rotX(state.pitch), M4.rotY(state.yaw))),
+      M4.translate(0, -16 + bob, 0)
+    );
+    gl.uniformMatrix4fv(uProj, false, proj);
+    gl.uniformMatrix4fv(uModel, false, model);
+    gl.uniform1f(uAlpha, 1.0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.drawArrays(gl.TRIANGLES, 0, geometry.length / 8);
+    state.raf = requestAnimationFrame(frame);
+  };
+  state.raf = requestAnimationFrame(frame);
+
+  return {
+    setTexture,
+    dispose() {
+      state.disposed = true;
+      cancelAnimationFrame(state.raf);
+      observer?.disconnect();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
+      gl.deleteBuffer(buffer);
+      gl.deleteTexture(texture);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+    }
+  };
+}
+
+function SkinStage({ username }) {
+  const canvasRef = useRef(null);
+  const rendererRef = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const [loadingSkin, setLoadingSkin] = useState(false);
+
   useEffect(() => {
-    const onDoc = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, []);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let renderer = null;
+    try { renderer = createSkinRenderer(canvas); } catch { renderer = null; }
+    if (!renderer) { setFailed(true); return; }
+    rendererRef.current = renderer;
+    setFailed(false);
+
+    let cancelled = false;
+    const safeName = String(username || "");
+    if (window.perryDesktop?.getSkin && /^[A-Za-z0-9_]{3,16}$/.test(safeName)) {
+      setLoadingSkin(true);
+      window.perryDesktop.getSkin(safeName).then(dataUrl => {
+        if (cancelled || !dataUrl) { if (!cancelled) setLoadingSkin(false); return; }
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) return;
+          rendererRef.current?.setTexture(img);
+          setLoadingSkin(false);
+        };
+        img.onerror = () => { if (!cancelled) setLoadingSkin(false); };
+        img.src = dataUrl;
+      }).catch(() => { if (!cancelled) setLoadingSkin(false); });
+    }
+    return () => {
+      cancelled = true;
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, [username]);
+
   return (
-    <div className={`launch-select custom-select ${open ? 'open' : ''}`} ref={rootRef}>
-      <label>{label}</label>
-      <button type="button" className="select-box" onClick={() => setOpen(v => !v)} aria-expanded={open}>
-        <span className="select-icon">{icon}</span>
-        <span className="select-value">{value}</span>
-        <ChevronDown size={16} className={`select-caret ${open ? 'rot' : ''}`} />
-      </button>
-      {open && (
-        <div className="select-menu">
-          {options.map(opt => (
-            <button type="button" key={opt} className={`select-option ${opt === value ? 'selected' : ''}`}
-              onClick={() => { onChange(opt); setOpen(false); }}>
-              <span>{opt}</span>
-              {opt === value && <Check size={14} />}
-            </button>
-          ))}
+    <div className="skin-stage">
+      {!failed ? (
+        <canvas ref={canvasRef} className="skin-canvas" aria-label={`3D скин ${username}`} />
+      ) : (
+        <div className="skin-fallback">
+          <div className="skin-fallback-avatar">{(username || "P").slice(0, 1).toUpperCase()}</div>
+          <span>3D недоступно</span>
         </div>
       )}
+      <div className="skin-hint">
+        <span>{loadingSkin ? "Загрузка скина..." : "Потяни мышкой, чтобы вращать"}</span>
+      </div>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Sidebar / Header / Right panel                                      */
+/* ------------------------------------------------------------------ */
+
 function Sidebar({ active, onChange }) {
+  const openTelegram = async () => {
+    const url = 'https://t.me/suvik0';
+    try {
+      if (window.perryDesktop?.openExternal) { await window.perryDesktop.openExternal(url); return; }
+    } catch {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <div className="crown-mark"><PerryCrown size={40} /></div>
-        <div><div className="brand-name">PERRY <span>VISUALS</span></div><div className="brand-caption">MINECRAFT CLIENT</div></div>
-      </div>
-      <div className="nav-scroll">
-        {navItems.map((item) => {
+      <button className="sidebar-logo" onClick={() => onChange("Главная")} title="PERRY Visuals">
+        <div className="crown-mark"><PerryCrown size={34} /></div>
+      </button>
+      <nav className="side-nav" aria-label="Разделы">
+        {navItems.map(item => {
           const Icon = item.icon;
           return (
-            <div key={item.label}>
-              {item.group && <div className="nav-group">{item.group}</div>}
-              <button onClick={() => onChange(item.label)} className={`nav-item ${active === item.label ? "active" : ""}`}>
-                <Icon size={18} /><span>{item.label}</span>{active === item.label && <span className="nav-active-dot" />}
+            <div key={item.label} className={item.divider ? "side-nav-sep" : ""}>
+              <button
+                type="button"
+                onClick={() => onChange(item.label)}
+                className={`side-item ${active === item.label ? "active" : ""}`}
+                aria-label={item.label}
+              >
+                <Icon size={19} />
+                <span className="side-tip">{item.label}</span>
               </button>
             </div>
           );
         })}
+      </nav>
+      <div className="sidebar-bottom">
+        <button type="button" className="side-item side-tg" onClick={openTelegram} aria-label="Telegram @suvik0">
+          <Send size={17} />
+          <span className="side-tip">Telegram @suvik0</span>
+        </button>
+        <div className="sidebar-mascot-wrap">
+          <PerryMascot className="sidebar-mascot" />
+        </div>
+        <span className="sidebar-version">v{APP_VERSION}</span>
       </div>
-      <div className="sidebar-art">
-        <div className="art-glow" />
-        <PerryMascot className="sidebar-mascot" />
-        <div className="art-copy"><b>AGENT PERRY</b><span>ЧЁРНО-ЗОЛОТОЙ СТИЛЬ</span></div>
-      </div>
-      <div className="sidebar-bottom"><span className="online-dot" /> Сеть активна <span className="version-label">v1.3.2</span></div>
     </aside>
   );
 }
@@ -180,117 +596,33 @@ function Sidebar({ active, onChange }) {
 function Header({ active }) {
   return (
     <div className="topbar">
-      <div className="breadcrumbs"><span>PERRY VISUALS</span><ChevronRight size={14} /><b>{active}</b></div>
+      <div className="breadcrumbs">
+        <span>PERRY VISUALS</span><ChevronRight size={13} /><b>{active}</b>
+      </div>
       <div className="top-actions">
         <div className="build-chip"><span className="online-dot" /> FABRIC READY</div>
-        <button className="icon-button" aria-label="Уведомления"><Bell size={17} /></button>
         <div className="top-avatar">P</div>
       </div>
     </div>
   );
 }
 
-function Dashboard({ onNavigate, selectedVersion, setSelectedVersion, selectedLoader, setSelectedLoader, onPlay, playStatus, isSyncing, launchState }) {
-  const playing = launchState?.state === 'running' || launchState?.state === 'starting' || isSyncing;
-  const playLabel = launchState?.state === 'running' ? 'Игра запущена' : (isSyncing ? 'Запуск...' : 'Играть');
-  return (
-    <div className="dashboard">
-      <section className="hero tilt-card">
-        <ParticleField />
-        <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
-        <div className="hero-content">
-          <div className="eyebrow"><span className="eyebrow-line" /> YOUR GAME. YOUR STYLE.</div>
-          <h1>Выбери свой<br /><span>PERRY-стиль.</span></h1>
-          <p>Лаунчер, моды и визуал в одной чёрно-золотой экосистеме.<br />Запускай Minecraft быстро и красиво.</p>
-          <button className="hero-button" onClick={() => onNavigate("Сборки")}>Открыть сборки <ArrowUpRight size={17} /></button>
-        </div>
-        <div className="hero-emblem">
-          <div className="emblem-ring"><PerryCrown size={112} className="hero-crown" /></div>
-          <div className="emblem-caption">PERRY <b>VISUALS</b></div>
-        </div>
-        <PerryMascot className="hero-mascot" />
-        <div className="hero-bottom-label">DESIGNED FOR MINECRAFT JAVA EDITION</div>
-      </section>
-
-      <section className="quick-launch panel">
-        <div className="section-heading">
-          <div><div className="section-kicker">БЫСТРЫЙ ЗАПУСК</div><h2>Быстрый запуск</h2></div>
-          <span className="fabric-pill"><span className="online-dot" /> FABRIC LOADER</span>
-        </div>
-        <div className="launch-row">
-          <SelectBox label="ВЕРСИЯ ИГРЫ" icon={<span className="minecraft-cube">■</span>} value={selectedVersion} options={versions} onChange={setSelectedVersion} />
-          <SelectBox label="ЗАГРУЗЧИК" icon={<span className="fabric-icon">◈</span>} value={selectedLoader} options={loaders} onChange={setSelectedLoader} />
-          <div className="launch-spacer" />
-          <button className={`play-button ${playing ? 'is-busy' : ''}`} onClick={onPlay} disabled={playing}>
-            <Play size={17} fill="currentColor" /> {playLabel}
-          </button>
-        </div>
-        <div className="launch-foot">
-          <span><ShieldCheck size={14} /> {playStatus || "Готов к запуску. Аккаунт, версия и Java проверяются автоматически."}</span>
-          <span>{selectedLoader} • {selectedVersion}</span>
-        </div>
-      </section>
-
-      <section className="section-block">
-        <div className="section-heading compact">
-          <div><div className="section-kicker">ТВОИ СБОРКИ</div><h2>Мои сборки</h2></div>
-          <button className="text-link" onClick={() => onNavigate("Сборки")}>Все сборки <ChevronRight size={15} /></button>
-        </div>
-        <div className="pack-grid">
-          {packs.map((pack, i) => {
-            const Icon = pack.icon;
-            return (
-              <article className={`pack-card tilt-card ${i === 0 ? "featured" : ""}`} key={`${pack.name}-${pack.version}`}>
-                <div className="pack-top">
-                  <div className={`pack-icon ${pack.tone}`}><Icon size={19} /></div>
-                  <span className={`pack-tag ${pack.tone}`}>{pack.tag}</span>
-                  <button className="more-button" aria-label="Подробнее"><MoreHorizontal size={17} /></button>
-                </div>
-                <h3>{pack.name}</h3>
-                <div className="pack-version">Minecraft Java • {pack.version}</div>
-                <p>{pack.desc}</p>
-                <div className="pack-footer">
-                  <span><span className="online-dot" /> Fabric</span>
-                  <button onClick={() => { setSelectedVersion(pack.version); }}>Выбрать <ChevronRight size={14} /></button>
-                </div>
-              </article>
-            );
-          })}
-          <button className="add-pack tilt-card" onClick={() => onNavigate("Сборки")}>
-            <span><Plus size={21} /></span><b>Добавить сборку</b><small>Импортируй свой мод/ресурспак</small>
-          </button>
-        </div>
-      </section>
-
-      <div className="bottom-grid">
-        <section className="panel mini-panel">
-          <div className="mini-heading"><div><Clock3 size={17} /><h2>Последний запуск</h2></div><button className="dots">•••</button></div>
-          <div className="recent-item"><div className="recent-game">■</div><div className="recent-info"><b>Minecraft 1.21.11</b><span>Запуск через Fabric</span></div><span className="recent-status"><CircleCheck size={14} /> Готово</span></div>
-          <div className="recent-item"><div className="recent-game old">■</div><div className="recent-info"><b>Minecraft 1.21.4</b><span>Стабильная сборка</span></div><span className="recent-time">Ранее</span></div>
-        </section>
-        <section className="panel mini-panel news-panel">
-          <div className="mini-heading"><div><Newspaper size={17} /><h2>Новости</h2></div><button className="text-link">Все новости <ChevronRight size={14} /></button></div>
-          <div className="news-feature"><div className="news-symbol"><Zap size={21} /></div>
-            <div><span className="news-date">ОБНОВЛЕНИЕ</span><b>Новый интерфейс PERRY Visuals</b><p>Плавные анимации, частицы и удобный запуск игры.</p></div>
-            <ExternalLink size={15} className="news-open" />
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}
-function RightPanel({ onNavigate, account }) {
+function RightPanel({ onNavigate, account, accounts, setAccounts }) {
+  const [nick, setNick] = useState("");
+  const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const list = accounts?.accounts || [];
+  const selectedId = accounts?.selectedAccountId;
+
   const openTelegram = async () => {
     const url = 'https://t.me/suvik0';
     try {
-      if (window.perryDesktop?.openExternal) {
-        await window.perryDesktop.openExternal(url);
-        return;
-      }
+      if (window.perryDesktop?.openExternal) { await window.perryDesktop.openExternal(url); return; }
     } catch {}
     window.open(url, '_blank', 'noopener,noreferrer');
   };
+
   const copyTelegram = async () => {
     const text = '@suvik0';
     try {
@@ -298,18 +630,37 @@ function RightPanel({ onNavigate, account }) {
     } catch {
       try {
         const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
       } catch { return; }
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    setTimeout(() => setCopied(false), 1800);
   };
+
+  const quickAdd = async () => {
+    const name = nick.trim();
+    if (!window.perryDesktop?.addAccount) { setMessage("Доступно в desktop-приложении."); return; }
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { setMessage("Ник: 3-16 символов (A-Z, 0-9, _)."); return; }
+    try {
+      setBusy(true);
+      const data = await window.perryDesktop.addAccount(name);
+      setAccounts(data);
+      setNick("");
+      setMessage("Аккаунт добавлен.");
+    } catch (e) {
+      setMessage(e?.message || "Не удалось добавить аккаунт.");
+    } finally { setBusy(false); }
+  };
+
+  const quickSelect = async id => {
+    try { setAccounts(await window.perryDesktop.selectAccount(id)); setMessage(""); } catch (e) { setMessage(e?.message || "Ошибка выбора."); }
+  };
+
+  const quickDelete = async id => {
+    try { setAccounts(await window.perryDesktop.deleteAccount(id)); } catch (e) { setMessage(e?.message || "Ошибка удаления."); }
+  };
+
   return (
     <aside className="right-panel">
       <div className="profile-card panel">
@@ -319,10 +670,6 @@ function RightPanel({ onNavigate, account }) {
           <div><b>{account?.username || "Нет аккаунта"}</b><span className="account-type">Offline • локальный профиль</span></div>
           <button className="edit-profile" onClick={() => onNavigate("Аккаунт")} aria-label="Открыть аккаунт"><ChevronRight size={16} /></button>
         </div>
-        <div className="account-switch">
-          <button className="selected">Offline</button>
-          <button onClick={() => onNavigate("Аккаунт")}>Управление</button>
-        </div>
         <div className="profile-divider" />
         <div className="ready-line">
           <span className="ready-icon"><ShieldCheck size={16} /></span>
@@ -330,28 +677,155 @@ function RightPanel({ onNavigate, account }) {
           <span className="online-dot" />
         </div>
       </div>
-      <div className="ad-card panel">
+
+      <div className="accounts-quick panel">
+        <div className="right-title"><span>ОФЛАЙН-АККАУНТЫ</span><span className="count-pill">{list.length}</span></div>
+        <div className="quick-add">
+          <input
+            value={nick}
+            maxLength={16}
+            placeholder="Новый ник"
+            onChange={e => { setNick(e.target.value); if (message) setMessage(""); }}
+            onKeyDown={e => { if (e.key === "Enter") quickAdd(); }}
+          />
+          <button className="gold-icon-btn" onClick={quickAdd} disabled={busy} aria-label="Добавить аккаунт"><Plus size={16} /></button>
+        </div>
+        <div className="accounts-list">
+          {!list.length && <div className="accounts-empty">Аккаунтов пока нет. Добавь первый ник выше.</div>}
+          {list.map(a => (
+            <div key={a.id} className={`account-chip ${a.id === selectedId ? "chosen" : ""}`} onClick={() => quickSelect(a.id)} role="button" tabIndex={0}>
+              <div className="account-chip-avatar">{a.username.slice(0, 1).toUpperCase()}</div>
+              <div className="account-chip-meta"><b>{a.username}</b><span>{a.id === selectedId ? "Выбран • Offline" : "Offline"}</span></div>
+              {a.id === selectedId && <CircleCheck size={15} className="chosen-check" />}
+              <button
+                type="button"
+                className="chip-delete"
+                title="Удалить"
+                onClick={e => { e.stopPropagation(); quickDelete(a.id); }}
+              ><Trash2 size={13} /></button>
+            </div>
+          ))}
+        </div>
+        {message && <div className="quick-message">{message}</div>}
+        <button className="manage-accounts" onClick={() => onNavigate("Аккаунт")}>Управление аккаунтами <ChevronRight size={14} /></button>
+      </div>
+
+      <div className="ad-card">
         <div className="ad-badge">РЕКЛАМА</div>
         <div className="ad-glow" />
-        <h3>Здесь могла быть реклама<br /><span>твоего сервера!</span></h3>
-        <p>Пиши в Telegram для размещения.</p>
+        <h3>Здесь могла быть реклама твоего сервера!</h3>
+        <p>Пиши в Telegram:{" "}
+          <button type="button" className="ad-handle" onClick={openTelegram} title="Открыть https://t.me/suvik0">
+            @suvik0 <ExternalLink size={12} />
+          </button>
+        </p>
         <div className="ad-actions">
-          <button className="ad-tg" onClick={openTelegram}>@suvik0 <ExternalLink size={13} /></button>
-          <button className={`ad-copy ${copied ? 'copied' : ''}`} onClick={copyTelegram}>{copied ? 'Скопировано!' : 'Копировать'}</button>
+          <button className="ad-tg" onClick={openTelegram}><Send size={13} /> Написать</button>
+          <button className={`ad-copy ${copied ? "copied" : ""}`} onClick={copyTelegram}>
+            {copied ? <><Check size={13} /> Скопировано!</> : <><Copy size={13} /> Копировать ник</>}
+          </button>
         </div>
-      </div>
-      <div className="promo-card panel">
-        <div className="promo-topline">PERRY VISUALS <span>★</span></div>
-        <PerryMascot className="promo-mascot" />
-        <h3>Твой стиль.<br /><span>Твой PERRY.</span></h3>
-        <p>Настрой визуал так, как удобно тебе.</p>
-        <button onClick={() => onNavigate("Visuals")}>Открыть Visuals <ChevronRight size={15} /></button>
-        <div className="promo-decoration">PV</div>
       </div>
       <div className="right-footer"><span><Wifi size={13} /> Онлайн-режим лаунчера</span><span>Windows Desktop</span></div>
     </aside>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Home scene                                                          */
+/* ------------------------------------------------------------------ */
+
+function HomeScene({ account, selectedVersion, setSelectedVersion, onPlay, playStatus, isSyncing, launchState, progress }) {
+  const playing = launchState?.state === 'running' || launchState?.state === 'starting' || isSyncing;
+  const playLabel = launchState?.state === 'running' ? 'Игра запущена' : (isSyncing ? 'Запуск...' : 'Играть');
+  const username = account?.username || "Player";
+
+  return (
+    <div className="home-scene">
+      <section className="stage">
+        <div className="sunburst" aria-hidden="true" />
+        <div className="stage-vignette" aria-hidden="true" />
+        <div className="stage-top">
+          <div className="stage-brand">PERRY <span>VISUALS</span></div>
+          <div className="stage-chip"><span className="online-dot" /> {selectedVersion} • FABRIC</div>
+        </div>
+
+        <div className="nick-plate" title="Сменить ник в игре можно на главном экране Minecraft">
+          <PerryCrown size={17} />
+          <span className="nick-label">ТЕКУЩИЙ НИК</span>
+          <b>{username}</b>
+          <span className="nick-badge">Offline</span>
+        </div>
+
+        <div className="skin-stage-wrap">
+          <div className="stage-ring ring-a" aria-hidden="true" />
+          <div className="stage-ring ring-b" aria-hidden="true" />
+          <div className="stage-floor" aria-hidden="true" />
+          <SkinStage username={username} />
+        </div>
+
+        <div className="stage-controls">
+          <div className="version-switch" role="group" aria-label="Версия Minecraft">
+            {versions.map(v => (
+              <button
+                type="button"
+                key={v}
+                className={`version-pill ${selectedVersion === v ? "active" : ""}`}
+                onClick={() => setSelectedVersion(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <button className={`hero-play ${playing ? "is-busy" : ""}`} onClick={() => onPlay()} disabled={playing}>
+            <Play size={21} fill="currentColor" /> {playLabel}
+          </button>
+        </div>
+
+        <div className="stage-status">
+          <ShieldCheck size={14} />
+          <span>{progress?.message || playStatus || "Java, Fabric и моды проверяются автоматически при запуске."}</span>
+        </div>
+      </section>
+
+      <section className="quick-play">
+        <div className="quick-play-head">
+          <div>
+            <div className="section-kicker">БЫСТРАЯ ИГРА</div>
+            <h2>Популярные серверы</h2>
+          </div>
+          <span className="quick-note">Запуск с выбранной версией и подключением к серверу</span>
+        </div>
+        <div className="server-grid">
+          {quickServers.map(s => (
+            <article className={`server-tile tone-${s.tone}`} key={s.name}>
+              <div className="server-logo">{s.letter}</div>
+              <div className="server-meta">
+                <b>{s.name}</b>
+                <span className="server-host">{s.host}</span>
+                <span className="server-online"><span className="online-dot" /> {s.online} онлайн • {s.mode}</span>
+              </div>
+              <button
+                type="button"
+                className="server-play"
+                title={`Играть на ${s.name} (${s.version})`}
+                disabled={playing}
+                onClick={() => { setSelectedVersion(s.version); onPlay(s.version, s.host); }}
+              >
+                <Play size={14} fill="currentColor" />
+                <span>Play</span>
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Secondary pages (versions, builds, accounts, settings, client info) */
+/* ------------------------------------------------------------------ */
 
 function SecondaryPage({ active, selectedVersion, setSelectedVersion, accounts, setAccounts, settings, setSettings }) {
   const [nick, setNick] = useState("");
@@ -496,7 +970,7 @@ function SecondaryPage({ active, selectedVersion, setSelectedVersion, accounts, 
       {(active === "Visuals" || active === "HUD" || active === "Utilities") && (
         <div className="workspace-card">
           <h3>Настройка в игре</h3>
-          <p>Откройте Minecraft, зайдите в мир/меню и нажмите <b>Right Shift</b>. В PERRY Visuals меню есть поиск, русские описания, тумблеры, настройки по ПКМ и смена ника через кнопку на главном экране.</p>
+          <p>Откройте Minecraft, зайдите в мир/меню и нажмите <b>Right Shift</b>. В PERRY Visuals меню есть поиск, русские описания, тумблеры, настройки по ПКМ, конфиги с числовыми кодами и смена ника через кнопку на главном экране.</p>
         </div>
       )}
 
@@ -504,6 +978,7 @@ function SecondaryPage({ active, selectedVersion, setSelectedVersion, accounts, 
     </div>
   );
 }
+
 function UpdateBanner({ status, onInstall }) {
   if (!status || ['not-available', 'checking'].includes(status.state)) return null;
   if (status.state === 'error') return null;
@@ -516,15 +991,18 @@ function UpdateBanner({ status, onInstall }) {
         <span>{downloaded ? 'Перезапустите лаунчер, чтобы установить новую версию.' : `Скачивание ${status.percent || 0}%`}</span>
         {downloading && <div className="update-progress"><div style={{ width: `${status.percent || 0}%` }} /></div>}
       </div>
-      {downloaded && <button className="update-restart" onClick={onInstall}>Перезапустить <ArrowUpRight size={14} /></button>}
+      {downloaded && <button className="update-restart" onClick={onInstall}>Перезапустить <ChevronRight size={14} /></button>}
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* App                                                                 */
+/* ------------------------------------------------------------------ */
+
 export default function App() {
   const [active, setActive] = useState("Главная");
   const [selectedVersion, setSelectedVersion] = useState("1.21.11");
-  const [selectedLoader, setSelectedLoader] = useState("Fabric");
   const [playStatus, setPlayStatus] = useState("");
   const [isSyncing, setIsSyncing] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -532,7 +1010,10 @@ export default function App() {
   const [settings, setSettings] = useState({ memory: 4, gameDirectory: "", javaPath: "", allowMultipleInstances: false });
   const [updateStatus, setUpdateStatus] = useState(null);
   const [launchState, setLaunchState] = useState({ state: 'idle' });
-  const account = accounts.accounts?.find(a => a.id === accounts.selectedAccountId);
+  const account = useMemo(
+    () => accounts.accounts?.find(a => a.id === accounts.selectedAccountId),
+    [accounts]
+  );
 
   useEffect(() => {
     if (window.perryDesktop) {
@@ -552,45 +1033,68 @@ export default function App() {
     }
   }, []);
 
-  const handlePlay = async () => {
+  const handlePlay = async (versionOverride, serverAddress) => {
+    const version = typeof versionOverride === 'string' && versions.includes(versionOverride) ? versionOverride : selectedVersion;
     if (!account) { setActive("Аккаунт"); setPlayStatus("Сначала добавьте Offline-аккаунт."); return; }
     if (!window.perryDesktop?.launchMinecraft) { setPlayStatus("Запуск доступен только в desktop-приложении."); return; }
     if (isSyncing || launchState?.state === 'running' || launchState?.state === 'starting') return;
     setIsSyncing(true);
-    setProgress({ percent: 2, message: "Подготовка запуска..." });
+    setProgress({ percent: 2, message: serverAddress ? `Подготовка запуска на ${serverAddress}...` : "Подготовка запуска..." });
     try {
       const result = await window.perryDesktop.launchMinecraft({
-        version: selectedVersion,
+        version,
         username: account.username,
         memory: settings.memory * 1024,
         gameDirectory: settings.gameDirectory,
-        javaPath: settings.javaPath
+        javaPath: settings.javaPath,
+        serverAddress: serverAddress || undefined
       });
       setPlayStatus(result.message || "Minecraft запущен.");
     } catch (error) {
       const message = error?.message || "Неизвестная ошибка";
       setPlayStatus(`Ошибка запуска: ${message}`);
-      window.alert(`Не удалось запустить Minecraft ${selectedVersion}.\n\n${message}`);
+      window.alert(`Не удалось запустить Minecraft ${version}.\n\n${message}`);
+      setIsSyncing(false);
     } finally {
-      // isSyncing will also be cleared by launch-state events; keep safe fallback
       setTimeout(() => { setProgress(null); }, 1200);
     }
   };
 
   return (
     <div className="app-shell">
+      <div className="app-bg" aria-hidden="true" />
       <ParticleField />
-      <div className="ambient-glow glow-a" />
-      <div className="ambient-glow glow-b" />
       <Sidebar active={active} onChange={setActive} />
       <main className="main-area">
         <Header active={active} />
         <UpdateBanner status={updateStatus} onInstall={() => window.perryDesktop?.installUpdate()} />
         {active === "Главная"
-          ? <Dashboard onNavigate={setActive} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} selectedLoader={selectedLoader} setSelectedLoader={setSelectedLoader} onPlay={handlePlay} playStatus={playStatus} isSyncing={isSyncing} launchState={launchState} />
-          : <SecondaryPage active={active} selectedVersion={selectedVersion} setSelectedVersion={setSelectedVersion} accounts={accounts} setAccounts={setAccounts} settings={settings} setSettings={setSettings} />}
+          ? <HomeScene
+              account={account}
+              selectedVersion={selectedVersion}
+              setSelectedVersion={setSelectedVersion}
+              onPlay={handlePlay}
+              playStatus={playStatus}
+              isSyncing={isSyncing}
+              launchState={launchState}
+              progress={progress}
+            />
+          : <SecondaryPage
+              active={active}
+              selectedVersion={selectedVersion}
+              setSelectedVersion={setSelectedVersion}
+              accounts={accounts}
+              setAccounts={setAccounts}
+              settings={settings}
+              setSettings={setSettings}
+            />}
       </main>
-      <RightPanel onNavigate={setActive} account={account} />
+      <RightPanel
+        onNavigate={setActive}
+        account={account}
+        accounts={accounts}
+        setAccounts={setAccounts}
+      />
       {progress && (
         <div className="download-toast">
           <div className="download-top"><b>{progress.message || "Запуск Minecraft..."}</b><span>{progress.percent || 0}%</span></div>

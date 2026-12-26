@@ -13,7 +13,6 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ConnectScreen;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.KeyBinding;
@@ -137,7 +136,7 @@ public class PerryVisualsClient implements ClientModInitializer {
         reconnectAt = 0;
         if (lastServerAddress == null || lastServerAddress.isEmpty()) return;
         try {
-            MC.openScreen(new ConnectScreen(new TitleScreen(), MC,
+            MC.openScreen(new ConnectScreen(new PerryTitleScreen(), MC,
                 new ServerInfo("PERRY Reconnect", lastServerAddress, false)));
         } catch (Throwable t) {
             t.printStackTrace();
@@ -877,7 +876,15 @@ public class PerryVisualsClient implements ClientModInitializer {
         private double dragOffX = 0, dragOffY = 0;
 
         PerryClickGui() {
+            this(0);
+        }
+
+        PerryClickGui(int initialTab) {
             super(new LiteralText("PERRY Visuals"));
+            if (initialTab < 0) initialTab = 0;
+            if (initialTab >= tabs.length) initialTab = tabs.length - 1;
+            this.tab = initialTab;
+            this.tabAnim = initialTab;
             Random rnd = new Random();
             for (int i = 0; i < 22; i++) {
                 bubbles.add(new Bubble(rnd.nextFloat(), rnd.nextFloat(), 8 + rnd.nextFloat() * 18,

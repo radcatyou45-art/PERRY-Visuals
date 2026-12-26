@@ -61,8 +61,17 @@ public class PerryAccountScreen extends Screen {
 
     @Override
     public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-        this.renderBackground(matrices);
-        SmoothGui.fillRect(matrices, 0, 0, this.width, this.height, 0xA6090A0D);
+        SmoothGui.fillRect(matrices, 0, 0, this.width, this.height, 0xFF0D0E12);
+        int bands = 20;
+        for (int i = 0; i < bands; i++) {
+            int y1 = this.height * i / bands;
+            int y2 = this.height * (i + 1) / bands;
+            int r = 0x12 - 9 * i / bands;
+            int g = 0x14 - 10 * i / bands;
+            int b = 0x1B - 13 * i / bands;
+            int col = 0xFF000000 | (r << 16) | (g << 8) | b;
+            SmoothGui.fillRect(matrices, 0, y1, this.width, y2, col);
+        }
         int[] p = panel();
         int l = p[0], t = p[1], w = p[2], h = p[3];
         SmoothGui.drawRoundBorder(matrices, l, t, l + w, t + h, 16, 0xF215171E, 0xCCFFCA28);

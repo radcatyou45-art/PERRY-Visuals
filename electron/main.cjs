@@ -11,6 +11,7 @@ const VERSIONS = new Set(['1.16.5', '1.21.4', '1.21.11']);
 let mainWindow;
 let launching = false;
 let runningGame = null; // { version, pid }
+const skinCache = new Map();
 
 const dataFile = () => path.join(app.getPath('userData'), 'perry-data.json');
 function readData() {
@@ -95,6 +96,31 @@ function registerIpcHandlers() {
     return d.settings;
   });
   ipcMain.handle('perry:choose-game-directory', async () => { const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'], title: 'Папка данных' }); return r.canceled ? null : r.filePaths[0]; });
+  ipcMain.handle('perry:get-skin', async (_e, rawUsername) => {
+    const username = String(rawUsername || '').trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) return null;
+    const cacheKey = username.toLowerCase();
+    if (skinCache.has(cacheKey)) return skinCache.get(cacheKey);
+    const sources = [
+      `https://mc-heads.net/skin/${encodeURIComponent(username)}`,
+      `https://minotar.net/skin/${encodeURIComponent(username)}`,
+      `https://crafatar.com/skins/${encodeURIComponent(username)}`
+    ];
+    for (const url of sources) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(6000), redirect: 'follow' });
+        if (!response.ok) continue;
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length > 128 && bytes.length < 512 * 1024) {
+          const dataUrl = `data:image/png;base64,${bytes.toString('base64')}`;
+          skinCache.set(cacheKey, dataUrl);
+          return dataUrl;
+        }
+      } catch {}
+    }
+    skinCache.set(cacheKey, null);
+    return null;
+  });
   ipcMain.handle('perry:open-external', async (_e, rawUrl) => {
     const url = String(rawUrl || '').trim();
     let parsed;

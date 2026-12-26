@@ -160,6 +160,34 @@ public final class SmoothGui {
         }
     }
 
+    public static int scaledTextWidth(String s, float scale) {
+        return (int) Math.ceil(textWidth(s) * scale);
+    }
+
+    public static void drawTextScaled(MatrixStack ms, String s, int x, int y, int color, float scale) {
+        if (!ready) init();
+        if (s == null || s.isEmpty()) return;
+        int ci = colorIndex(color);
+        float pen = 0f;
+        int fontW = CHARS.length * CELL_W, fontH = PALETTE.length * CELL_H;
+        int glyphW = Math.max(1, Math.round(CELL_W * scale));
+        int glyphH = Math.max(1, Math.round(CELL_H * scale));
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.color4f(1f, 1f, 1f, 1f);
+        MC.getTextureManager().bindTexture(FONT_TEX);
+        for (int i = 0; i < s.length(); i++) {
+            Integer gi = CHAR_INDEX.get(Character.valueOf(s.charAt(i)));
+            if (gi == null) gi = CHAR_INDEX.get(Character.valueOf('?'));
+            if (gi == null) continue;
+            int adv = ADVANCE[gi.intValue()];
+            DrawableHelper.drawTexture(ms, x + Math.round(pen) - 1, y, glyphW, glyphH,
+                (float) (gi.intValue() * CELL_W), (float) (ci * CELL_H),
+                CELL_W, CELL_H, fontW, fontH);
+            pen += (adv + 1) * scale;
+        }
+    }
+
     private static void rawSlice(MatrixStack ms, int dx, int dy, int dw, int dh,
                                  int su, int sv, int rw, int rh) {
         DrawableHelper.drawTexture(ms, dx, dy, dw, dh, (float) su, (float) sv,
@@ -167,6 +195,13 @@ public final class SmoothGui {
     }
 
     public static void drawRound(MatrixStack ms, int x1, int y1, int x2, int y2, int r, int color) {
+        int w = x2 - x1, h = y2 - y1;
+        if (w <= 0 || h <= 0) return;
+        int c = Math.min(CORNER, Math.min(w / 2, h / 2));
+        drawRoundCorner(ms, x1, y1, x2, y2, c, color);
+    }
+
+    private static void drawRoundCorner(MatrixStack ms, int x1, int y1, int x2, int y2, int c, int color) {
         if (!ready) init();
         int w = x2 - x1, h = y2 - y1;
         if (w <= 0 || h <= 0) return;
@@ -177,7 +212,6 @@ public final class SmoothGui {
         RenderSystem.color4f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f,
             (color & 255) / 255f, alpha / 255f);
         MC.getTextureManager().bindTexture(ROUND_TEX);
-        int c = Math.min(CORNER, Math.min(w / 2, h / 2));
         if (c <= 0) {
             rawSlice(ms, x1, y1, w, h, 16, 16, 32, 32);
         } else {
@@ -206,7 +240,9 @@ public final class SmoothGui {
     }
 
     public static void drawCircle(MatrixStack ms, int cx, int cy, int radius, int color) {
-        drawRound(ms, cx - radius, cy - radius, cx + radius, cy + radius, radius, color);
+        int r = Math.max(0, radius);
+        if (r <= 0) return;
+        drawRoundCorner(ms, cx - r, cy - r, cx + r, cy + r, r, color);
     }
 
     public static void fillRect(MatrixStack ms, int x1, int y1, int x2, int y2, int color) {

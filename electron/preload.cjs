@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('perryDesktop', {
   platform: process.platform,
   appName: 'PERRY Visuals',
   openExternal: url => ipcRenderer.invoke('perry:open-external', url),
+  getSkin: username => ipcRenderer.invoke('perry:get-skin', username),
   syncModForVersion: version => ipcRenderer.invoke('perry:sync-mod', version),
   launchMinecraft: options => ipcRenderer.invoke('perry:launch-minecraft', options),
   getAccounts: () => ipcRenderer.invoke('perry:get-accounts'),

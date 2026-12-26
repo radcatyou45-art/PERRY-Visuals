@@ -8,6 +8,7 @@
     "HeldItemRendererMixin",
     "GameRendererAspectMixin",
     "InGameHudCrosshairMixin",
+    "MinecraftClientScreenMixin",
     "MinecraftClientSessionAccessor",
     "TitleScreenMixin"
   ],
