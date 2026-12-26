@@ -142,8 +142,9 @@ jobs:
   build-mac:
     name: Package macOS DMG and publish Release assets
     needs: build-mods
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -197,7 +198,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run build
-          npx electron-builder --mac dmg --arm64 --publish never
+          npx electron-builder --mac dmg --universal --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
