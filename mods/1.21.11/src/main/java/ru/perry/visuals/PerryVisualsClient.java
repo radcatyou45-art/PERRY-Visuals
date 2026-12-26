@@ -95,7 +95,7 @@ public class PerryVisualsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         settings = Settings.load();
-        SmoothGui.init();
+        // SmoothGui is initialized lazily on the first render call, after RenderSystem's GPU device exists.
         guiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.perryvisuals.clickgui", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyBinding.Category.MISC
         ));
