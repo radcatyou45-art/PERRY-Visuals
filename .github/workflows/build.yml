@@ -143,6 +143,7 @@ jobs:
     name: Package macOS DMG and publish Release assets
     needs: build-mods
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -192,11 +193,11 @@ jobs:
           fs.writeFileSync(c, s);
           NODE
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Build macOS DMG and ZIP
+      - name: Build macOS DMG
         run: |
           set -euo pipefail
           npm run build
-          npx electron-builder --mac dmg zip --universal --publish never
+          npx electron-builder --mac dmg --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -206,8 +207,7 @@ jobs:
           ls -la release
           test -f release/latest-mac.yml
           ls release/*.dmg
-          ls release/*.zip
-      - name: Publish macOS DMG and ZIP to GitHub Releases
+      - name: Publish macOS DMG to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -216,7 +216,6 @@ jobs:
           generate_release_notes: true
           files: |
             release/*.dmg
-            release/*.zip
             release/latest-mac.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
