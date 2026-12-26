@@ -1,24 +1,24 @@
 {
-  "schemaVersion": 1,
-  "generatedAt": "2026-12-25T06:28:34.0537535Z",
   "mods": {
-    "1.16.5": {
-      "sha256": "5a98045068f5a0a678ac11896abb3bca6da42902fda133f8f686fcaab3539e37",
-      "version": "1.3.18",
-      "fileName": "PERRY-Visuals-1.16.5.jar",
-      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.18/PERRY-Visuals-1.16.5.jar"
+    "1.21.4": {
+      "fileName": "PERRY-Visuals-1.21.4.jar",
+      "version": "1.3.20",
+      "sha256": "3cb7015367edf0b284aa6cc0a70b2f2ed6e938c6cce86cda7ad8f0ac4ec5e24b",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.20/PERRY-Visuals-1.21.4.jar"
     },
     "1.21.11": {
-      "sha256": "334654f1749ebe58ea82bbf26d8d5bfd5be47ad9f9d3ba1f55b60c411811b2ea",
-      "version": "1.3.18",
       "fileName": "PERRY-Visuals-1.21.11.jar",
-      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.18/PERRY-Visuals-1.21.11.jar"
+      "version": "1.3.20",
+      "sha256": "f2d033242e21ecf51df5c2e3215ea027a20d1a8c3064fb313b43e454b6253e8f",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.20/PERRY-Visuals-1.21.11.jar"
     },
-    "1.21.4": {
-      "sha256": "f29c2905eab6f1657a434249f14adf0f76f39c3d4fd32bb846ea0b3192203499",
-      "version": "1.3.18",
-      "fileName": "PERRY-Visuals-1.21.4.jar",
-      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.18/PERRY-Visuals-1.21.4.jar"
+    "1.16.5": {
+      "fileName": "PERRY-Visuals-1.16.5.jar",
+      "version": "1.3.20",
+      "sha256": "56381a182e848517150382d3720b092406c6bebcfaa5f9e719706e040772e80c",
+      "url": "https://github.com/radcatyou45-art/PERRY-Visuals/releases/download/v1.3.20/PERRY-Visuals-1.16.5.jar"
     }
-  }
+  },
+  "generatedAt": "2026-12-26T07:17:35.0914800Z",
+  "schemaVersion": 1
 }
