@@ -10,7 +10,8 @@
     "InGameHudCrosshairMixin",
     "MinecraftClientScreenMixin",
     "MinecraftClientSessionAccessor",
-    "TitleScreenMixin"
+    "TitleScreenMixin",
+    "ChatScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

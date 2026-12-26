@@ -330,7 +330,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             int baseCol = settings.hatColor;
             int midCol = mixColor(baseCol, 0xFFFFF2C0, 0.35f);
             int topCol = mixColor(baseCol, 0xFFFFFFFF, 0.7f);
-            int seg = 28;
+            int seg = 64;
             // base brim
             drawRing(line, e, px, py, pz, r, baseCol, 0.95f, seg);
             // middle ring of the cone
@@ -345,7 +345,7 @@ public class PerryVisualsClient implements ClientModInitializer {
                 Line3D(line, e, xm, midY, zm, px, py + peak, pz, midCol, topCol, 0.85f);
             }
             // apex small cap ring
-            drawRing(line, e, px, py + peak, pz, 0.025, topCol, 0.9f, 8);
+            drawRing(line, e, px, py + peak, pz, 0.025, topCol, 0.9f, 16);
         }
 
         if (settings.jumpCircles && !RINGS.isEmpty()) {
@@ -354,17 +354,17 @@ public class PerryVisualsClient implements ClientModInitializer {
                 float a = MathHelper.clamp(ring.alpha, 0f, 1f);
                 if (a <= 0f) continue;
                 if (ring.mode == 1) {
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.03, ring.z - cam.z, ring.radius * 0.58, col, a * 0.72f, 32);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.03, ring.z - cam.z, ring.radius * 0.58, col, a * 0.72f, 72);
                 } else if (ring.mode == 2) {
                     float pulse = 0.5f + 0.5f * (float) Math.sin(ring.age * 0.5f);
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
                     drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.025, ring.z - cam.z,
-                        ring.radius * (0.48 + 0.22 * pulse), mixColor(col, 0xFFFFFF, 0.35f), a * (0.45f + 0.4f * pulse), 24);
+                        ring.radius * (0.48 + 0.22 * pulse), mixColor(col, 0xFFFFFF, 0.35f), a * (0.45f + 0.4f * pulse), 56);
                     drawRing(line, e, ring.x - cam.x, ring.y - cam.y + 0.05, ring.z - cam.z,
-                        ring.radius * (0.72 - 0.16 * pulse), col, a * 0.42f, 24);
+                        ring.radius * (0.72 - 0.16 * pulse), col, a * 0.42f, 56);
                 } else {
-                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 32);
+                    drawRing(line, e, ring.x - cam.x, ring.y - cam.y, ring.z - cam.z, ring.radius, col, a, 72);
                 }
             }
         }
@@ -445,6 +445,34 @@ public class PerryVisualsClient implements ClientModInitializer {
             default: return new int[]{0, 0, 0, 0};
         }
     }
+
+
+    static boolean isHudActive(String name) {
+        if (settings == null) return false;
+        switch (name) {
+            case "Watermark": return settings.watermark;
+            case "Keystrokes": return settings.keystrokes;
+            case "Potion HUD": return settings.potionHud;
+            case "Coordinates": return settings.coordinatesHud;
+            case "Armor HUD": return settings.armorHud;
+            case "Target HUD": return settings.targetHud;
+            default: return false;
+        }
+    }
+
+    static void moveHud(String name, int x, int y) {
+        if (settings == null) return;
+        switch (name) {
+            case "Watermark": settings.hudWatermarkX = x; settings.hudWatermarkY = y; break;
+            case "Keystrokes": settings.hudKeystrokesX = x; settings.hudKeystrokesY = y; break;
+            case "Potion HUD": settings.hudPotionX = x; settings.hudPotionY = y; break;
+            case "Coordinates": settings.hudCoordsX = x; settings.hudCoordsY = y; break;
+            case "Armor HUD": settings.hudArmorX = x; settings.hudArmorY = y; break;
+            case "Target HUD": settings.hudTargetX = x; settings.hudTargetY = y; break;
+            default: break;
+        }
+    }
+
 
     static void renderHud(DrawContext ctx) {
         if (MC.player == null || settings == null) return;
@@ -857,8 +885,6 @@ public class PerryVisualsClient implements ClientModInitializer {
         private String configStatus = "";
         private int configStatusColor = 0xFF9AA0AA;
         private boolean configNameFocused = false, codeFocused = false;
-        private String draggingHud = null;
-        private double dragOffX = 0, dragOffY = 0;
 
         PerryClickGui() {
             this(0);
@@ -900,7 +926,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             }
             float scale = 0.85f + 0.15f * p;
             int l = left(), t = top(), w = panelW(), h = panelH();
-            int view = (t + h - 16) - (t + 86);
+            int view = (t + h - 18) - (t + 86);
             float maxScroll = Math.max(0f, contentHeight - view);
             scrollVel += (targetScroll - scroll) * 0.18f;
             scrollVel *= 0.74f;
@@ -918,7 +944,7 @@ public class PerryVisualsClient implements ClientModInitializer {
             for (Bubble b : bubbles) {
                 float by = (b.y - time * b.speed) % 1f; if (by < 0) by += 1f;
                 float bx = b.x + (float) Math.sin(time * 0.6 + b.y * 10) * 0.015f;
-                int px = l + (int) (bx * w), py = t + (int) (by * h);
+                int px = MathHelper.clamp(l + (int) (bx * w), l + 32, l + w - 32), py = MathHelper.clamp(t + (int) (by * h), t + 32, t + h - 32);
                 SmoothGui.drawRound(ctx, px - (int) b.r, py - (int) b.r, px + (int) b.r, py + (int) b.r,
                     (int) b.r, ((int) (22 * p) << 24) | 0xFFFFCA28);
             }
@@ -953,8 +979,8 @@ public class PerryVisualsClient implements ClientModInitializer {
             float indW = tabWs[lo] + (tabWs[hi] - tabWs[lo]) * frac;
             SmoothGui.drawRound(ctx, (int) indX + 6, tabsY + 25, (int) (indX + indW) - 6, tabsY + 28, 2, 0xFFFFCA28);
 
-            int contentTop = t + 86, contentBottom = t + h - 16, contentW = contentW();
-            ctx.enableScissor(l + 10, contentTop - 2, l + w - 10, contentBottom);
+            int contentTop = t + 86, contentBottom = t + h - 18, contentW = contentW();
+            ctx.enableScissor(l + 14, contentTop - 2, l + w - 14, contentBottom - 2);
             if (!search.isEmpty() || tab < 3) renderModules(ctx, mouseX, mouseY, l, contentTop, contentBottom, contentW);
             else renderConfigs(ctx, mouseX, mouseY, l, contentTop, contentBottom, contentW);
             ctx.disableScissor();
@@ -966,7 +992,6 @@ public class PerryVisualsClient implements ClientModInitializer {
                 SmoothGui.drawRound(ctx, l + w - 10, contentTop, l + w - 6, contentBottom, 2, 0xFF1A1D25);
                 SmoothGui.drawRound(ctx, l + w - 10, barY, l + w - 6, barY + barH, 2, 0xFFFFCA28);
             }
-            if (tab == 1 && search.isEmpty()) renderHudDragOverlay(ctx);
             ctx.getMatrices().pop();
             super.render(ctx, mouseX, mouseY, delta);
         }
@@ -1037,7 +1062,7 @@ public class PerryVisualsClient implements ClientModInitializer {
                 }
                 y += cardH + 10;
             }
-            contentHeight = Math.max(0, y - contentTop + (int) scroll);
+            contentHeight = Math.max(0, y - contentTop + (int) scroll + 14);
         }
 
         private void renderConfigs(DrawContext ctx, int mouseX, int mouseY, int l, int contentTop, int contentBottom, int contentW) {
@@ -1112,18 +1137,9 @@ public class PerryVisualsClient implements ClientModInitializer {
             drawBtn(ctx, ax1, ay + 46, ax2, ay + 70, "Применить код", 0xFF1F2A1F, 0xFF7BE38A);
             drawBtn(ctx, cx1, ay + 46, cx2, ay + 70, "Копировать", 0xFF20232C, 0xFFBFC6D3);
             if (!configStatus.isEmpty()) SmoothGui.drawText(ctx, configStatus, x + 14, ay + 84, configStatusColor);
-            contentHeight = Math.max(0, (ay + 124) - contentTop + (int) scroll);
+            contentHeight = Math.max(0, (ay + 124) - contentTop + (int) scroll + 16);
         }
 
-        private void renderHudDragOverlay(DrawContext ctx) {
-            for (String name : HUD_NAMES) {
-                int[] b = hudBox(name);
-                boolean active = name.equals(draggingHud);
-                SmoothGui.drawRoundBorder(ctx, b[0] - 3, b[1] - 3, b[0] + b[2] + 3, b[1] + b[3] + 3, 6,
-                    0x3315171E, active ? 0xFFFFCA28 : 0x55FFCA28);
-                SmoothGui.drawText(ctx, name, b[0], b[1] - 17, 0xFFFFCA28);
-            }
-        }
         private void drawBtn(DrawContext ctx, int x1, int y1, int x2, int y2, String label, int bg, int border) {
             SmoothGui.drawRoundBorder(ctx, x1, y1, x2, y2, 8, bg, border);
             SmoothGui.drawText(ctx, label, x1 + ((x2 - x1) - SmoothGui.textWidth(label)) / 2, y1 + 4, 0xFFF2F2F2);
@@ -1187,16 +1203,7 @@ public class PerryVisualsClient implements ClientModInitializer {
                     tx += tw + 8;
                 }
             }
-            if (tab == 1 && search.isEmpty() && button == 0) {
-                for (String name : HUD_NAMES) {
-                    int[] b = hudBox(name);
-                    if (in(mx, my, b[0] - 4, b[1] - 18, b[0] + b[2] + 4, b[1] + b[3] + 4)) {
-                        draggingHud = name; dragOffX = mx - b[0]; dragOffY = my - b[1];
-                        return true;
-                    }
-                }
-            }
-            int contentTop = t + 86, contentBottom = t + h - 16;
+            int contentTop = t + 86, contentBottom = t + h - 18;
             if (!in(mx, my, l + 16, contentTop, l + w - 16, contentBottom)) return super.mouseClicked(mouseX, mouseY, button);
             if (!search.isEmpty() || tab < 3) return clickModules(mx, my, button, l, contentTop, contentW());
             return clickConfigs(mx, my, button, l, contentTop, contentW());
@@ -1422,23 +1429,9 @@ public class PerryVisualsClient implements ClientModInitializer {
 
         @Override
         public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-            if (button == 0 && draggingHud != null) {
-                int nx = (int) (mouseX - dragOffX), ny = (int) (mouseY - dragOffY);
-                switch (draggingHud) {
-                    case "Watermark": settings.hudWatermarkX = nx; settings.hudWatermarkY = ny; break;
-                    case "Keystrokes": settings.hudKeystrokesX = nx; settings.hudKeystrokesY = ny; break;
-                    case "Potion HUD": settings.hudPotionX = nx; settings.hudPotionY = ny; break;
-                    case "Coordinates": settings.hudCoordsX = nx; settings.hudCoordsY = ny; break;
-                    case "Armor HUD": settings.hudArmorX = nx; settings.hudArmorY = ny; break;
-                    case "Target HUD": settings.hudTargetX = nx; settings.hudTargetY = ny; break;
-                    default: break;
-                }
-                settings.save();
-                return true;
-            }
             if (button != 0) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
             double mx = mouseX, my = mouseY;
-            int l = left(), t = top(), w = panelW(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 16;
+            int l = left(), t = top(), w = panelW(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 18;
             if (!in(mx, my, l + 16, contentTop, l + w - 16, contentBottom)) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
             if (tab == 3 && search.isEmpty()) return false;
             int y = contentTop - (int) scroll, contentW = contentW();
@@ -1465,12 +1458,11 @@ public class PerryVisualsClient implements ClientModInitializer {
         }
         @Override
         public boolean mouseReleased(double mouseX, double mouseY, int button) {
-            if (draggingHud != null) { draggingHud = null; return true; }
             return super.mouseReleased(mouseX, mouseY, button);
         }
         @Override
         public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-            int t = top(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 16;
+            int t = top(), h = panelH(), contentTop = t + 86, contentBottom = t + h - 18;
             int view = contentBottom - contentTop;
             if (contentHeight > view) {
                 targetScroll = MathHelper.clamp(targetScroll - (float) (verticalAmount * 40), 0, Math.max(0, contentHeight - view));

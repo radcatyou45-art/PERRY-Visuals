@@ -15,12 +15,9 @@ import java.util.Map;
 
 /**
  * Anti-aliased GUI drawing using an embedded TrueType font (Montserrat) and
- * pre-rendered rounded shapes. Text and shapes are rasterised with Java2D
- * (RenderingHints.VALUE_TEXT_ANTIALIAS_ON / VALUE_ANTIALIAS_ON) and uploaded
- * to the GPU as textures, so fonts and borders are genuinely smooth on every GUI scale.
- *
- * Rounded shapes use one white 9-slice texture tinted per draw-call, which keeps
- * exact ARGB colours and alpha values without creating extra textures during rendering.
+ * pre-rendered rounded shapes. All textures are rendered at 4x supersampling
+ * and uploaded once with linear filtering, so fonts and rounded corners stay
+ * crisp without per-frame allocations or texture uploads.
  */
 public final class SmoothGui {
     private static final MinecraftClient MC = MinecraftClient.getInstance();
@@ -35,9 +32,14 @@ public final class SmoothGui {
         0xFF14140F, 0xFF15171E, 0xFF1B1E27, 0xFF232833,
         0xFF7BE38A, 0xFF2ECC71, 0xFFE86A6A, 0xFFE74C3C, 0xFFE8A0A0, 0xFFFFFFFF
     };
+    private static final int SS = 4;
     private static final int CELL_W = 16, CELL_H = 20;
     private static final int ROUND_SIZE = 64, CORNER = 16;
-
+    private static final int GLYPH_COLS = 64;
+    private static final int GLYPH_ROWS = 4;
+    private static final int ATLAS_W = GLYPH_COLS * CELL_W * SS;
+    private static final int ATLAS_H = GLYPH_ROWS * CELL_H * SS;
+    private static final int ROUND_TEX_SIZE = ROUND_SIZE * SS;
     private static final char[] CHARS = buildChars();
     private static final Map<Character, Integer> CHAR_INDEX = new HashMap<Character, Integer>();
     private static final int[] ADVANCE = new int[CHARS.length];
@@ -57,39 +59,33 @@ public final class SmoothGui {
 
     public static synchronized void init() {
         if (ready) return;
-        int fontW = CHARS.length * CELL_W;
-        int fontH = PALETTE.length * CELL_H;
-        BufferedImage fontImg = new BufferedImage(fontW, fontH, BufferedImage.TYPE_INT_ARGB);
-
+        BufferedImage fontImg = new BufferedImage(ATLAS_W, ATLAS_H, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = fontImg.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
         Font base = loadFont();
-        g.setFont(base);
+        g.setFont(base.deriveFont(13.0f * SS));
+        g.setColor(Color.WHITE);
         FontMetrics fm = g.getFontMetrics();
-        int baseline = 15;
+        int baseline = 15 * SS;
         for (int i = 0; i < CHARS.length; i++) {
             char c = CHARS[i];
             CHAR_INDEX.put(c, i);
-            ADVANCE[i] = Math.max(3, Math.min(CELL_W - 2, fm.charWidth(c)));
-            for (int ci = 0; ci < PALETTE.length; ci++) {
-                g.setColor(new Color(PALETTE[ci], true));
-                g.drawString(String.valueOf(c), i * CELL_W + 1, ci * CELL_H + baseline);
-            }
+            ADVANCE[i] = Math.max(3, Math.min(CELL_W - 2, Math.round(fm.charWidth(c) / (float) SS)));
+            int col = i % GLYPH_COLS, row = i / GLYPH_COLS;
+            g.drawString(String.valueOf(c), col * CELL_W * SS + SS, row * CELL_H * SS + baseline);
         }
         g.dispose();
         upload(FONT_TEX, fontImg);
 
-        // White rounded square with an anti-aliased alpha mask. Tinted per draw-call,
-        // so borders/shadows keep any ARGB colour and any opacity (including fades).
-        BufferedImage roundImg = new BufferedImage(ROUND_SIZE, ROUND_SIZE, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage roundImg = new BufferedImage(ROUND_TEX_SIZE, ROUND_TEX_SIZE, BufferedImage.TYPE_INT_ARGB);
         Graphics2D r = roundImg.createGraphics();
         r.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         r.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         r.setColor(Color.WHITE);
-        r.fillRoundRect(0, 0, ROUND_SIZE, ROUND_SIZE, CORNER * 2, CORNER * 2);
+        r.fillRoundRect(0, 0, ROUND_TEX_SIZE, ROUND_TEX_SIZE, CORNER * 2 * SS, CORNER * 2 * SS);
         r.dispose();
         upload(ROUND_TEX, roundImg);
         ready = true;
@@ -110,7 +106,10 @@ public final class SmoothGui {
                 ni.setColorArgb(x, y, img.getRGB(x, y));
             }
         }
-        MC.getTextureManager().registerTexture(id, new NativeImageBackedTexture(ni));
+        NativeImageBackedTexture tex = new NativeImageBackedTexture(ni);
+        tex.setFilter(true, false);
+        tex.setClamp(true);
+        MC.getTextureManager().registerTexture(id, tex);
     }
 
     private static void blit(DrawContext ctx, Identifier id, int dx, int dy, int u, int v,
@@ -118,20 +117,6 @@ public final class SmoothGui {
         if (dw <= 0 || dh <= 0) return;
         ctx.drawTexture(RenderLayer::getGuiTextured, id, dx, dy, (float) u, (float) v,
             dw, dh, regionW, regionH, texW, texH, tint);
-    }
-
-    private static int colorIndex(int argb) {
-        int best = 0, bestDist = Integer.MAX_VALUE;
-        for (int i = 0; i < PALETTE.length; i++) {
-            int p = PALETTE[i];
-            int dr = ((argb >> 16) & 255) - ((p >> 16) & 255);
-            int dg = ((argb >> 8) & 255) - ((p >> 8) & 255);
-            int db = (argb & 255) - (p & 255);
-            int da = ((argb >>> 24) & 255) - ((p >>> 24) & 255);
-            int d = dr * dr + dg * dg + db * db + da * da;
-            if (d < bestDist) { bestDist = d; best = i; }
-        }
-        return best;
     }
 
     public static int textWidth(String s) {
@@ -144,19 +129,22 @@ public final class SmoothGui {
         return w;
     }
 
+    private static void drawGlyph(DrawContext ctx, int gi, int x, int y, int dw, int dh, int color) {
+        int col = gi % GLYPH_COLS, row = gi / GLYPH_COLS;
+        blit(ctx, FONT_TEX, x, y, col * CELL_W * SS, row * CELL_H * SS,
+            dw, dh, CELL_W * SS, CELL_H * SS, ATLAS_W, ATLAS_H, color);
+    }
+
     public static void drawText(DrawContext ctx, String s, int x, int y, int color) {
         if (!ready) init();
         if (s == null || s.isEmpty()) return;
-        int ci = colorIndex(color);
         int pen = 0;
-        int fontW = CHARS.length * CELL_W, fontH = PALETTE.length * CELL_H;
         for (int i = 0; i < s.length(); i++) {
             Integer gi = CHAR_INDEX.get(s.charAt(i));
             if (gi == null) gi = CHAR_INDEX.get('?');
             if (gi == null) continue;
             int adv = ADVANCE[gi];
-            blit(ctx, FONT_TEX, x + pen - 1, y, gi * CELL_W, ci * CELL_H,
-                CELL_W, CELL_H, CELL_W, CELL_H, fontW, fontH, 0xFFFFFFFF);
+            drawGlyph(ctx, gi, x + pen - 1, y, CELL_W, CELL_H, color);
             pen += adv + 1;
         }
     }
@@ -168,9 +156,7 @@ public final class SmoothGui {
     public static void drawTextScaled(DrawContext ctx, String s, int x, int y, int color, float scale) {
         if (!ready) init();
         if (s == null || s.isEmpty()) return;
-        int ci = colorIndex(color);
         float pen = 0f;
-        int fontW = CHARS.length * CELL_W, fontH = PALETTE.length * CELL_H;
         int glyphW = Math.max(1, Math.round(CELL_W * scale));
         int glyphH = Math.max(1, Math.round(CELL_H * scale));
         for (int i = 0; i < s.length(); i++) {
@@ -178,15 +164,15 @@ public final class SmoothGui {
             if (gi == null) gi = CHAR_INDEX.get('?');
             if (gi == null) continue;
             int adv = ADVANCE[gi];
-            blit(ctx, FONT_TEX, x + Math.round(pen) - 1, y, gi * CELL_W, ci * CELL_H,
-                glyphW, glyphH, CELL_W, CELL_H, fontW, fontH, 0xFFFFFFFF);
+            drawGlyph(ctx, gi, x + Math.round(pen) - 1, y, glyphW, glyphH, color);
             pen += (adv + 1) * scale;
         }
     }
 
     private static void slice(DrawContext ctx, int dx, int dy, int dw, int dh,
                               int su, int sv, int rw, int rh, int color) {
-        blit(ctx, ROUND_TEX, dx, dy, su, sv, dw, dh, rw, rh, ROUND_SIZE, ROUND_SIZE, color);
+        blit(ctx, ROUND_TEX, dx, dy, su * SS, sv * SS, dw, dh, rw * SS, rh * SS,
+            ROUND_TEX_SIZE, ROUND_TEX_SIZE, color);
     }
 
     public static void drawRound(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {

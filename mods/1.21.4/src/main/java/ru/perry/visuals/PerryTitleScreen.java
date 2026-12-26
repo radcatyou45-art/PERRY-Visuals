@@ -21,7 +21,7 @@ import java.util.function.Supplier;
 
 /** Custom black-and-gold PERRY Visuals main menu for 1.21.4. */
 public class PerryTitleScreen extends Screen {
-    private static final String VERSION = "1.3.9";
+    private static final String VERSION = "1.3.10";
     private static final int GOLD = 0xFFFFCA28;
     private static final int GOLD_LIGHT = 0xFFFFE08A;
     private static final int GOLD_PALE = 0xFFFFD45A;

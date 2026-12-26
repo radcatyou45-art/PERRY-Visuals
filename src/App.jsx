@@ -6,7 +6,7 @@ import {
   Gamepad2, CircleCheck, Copy, Check, Send, Zap, Trash2, Server, Wifi
 } from "lucide-react";
 
-const APP_VERSION = pkg.version || "1.3.9";
+const APP_VERSION = pkg.version || "1.3.10";
 
 const navItems = [
   { label: "Главная", icon: Home },
@@ -303,7 +303,7 @@ function getDefaultSkinCanvas() {
 }
 
 function createSkinRenderer(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false }) ||
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false, powerPreference: 'high-performance' }) ||
     canvas.getContext('experimental-webgl', { alpha: true, antialias: true });
   if (!gl) return null;
 
@@ -399,7 +399,7 @@ function createSkinRenderer(canvas) {
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (w !== state.width || h !== state.height) {
@@ -454,12 +454,16 @@ function createSkinRenderer(canvas) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = state.width / Math.max(1, state.height);
-    const proj = M4.perspective(32 * Math.PI / 180, aspect, 0.1, 250);
-    const bob = Math.sin(now / 900) * 0.55;
-    const view = M4.translate(0, 0, -70);
+    const proj = M4.perspective(28.5 * Math.PI / 180, aspect, 0.1, 250);
+    // Smooth full-body idle animation: gentle breathing bob, shoulder sway and slight tilt.
+    const bob = Math.sin(now / 860) * 0.72;
+    const sway = Math.sin(now / 1450) * 0.06;
+    const tilt = Math.sin(now / 1750) * 0.014;
+    const drift = Math.sin(now / 1180) * 0.32;
+    const view = M4.translate(0, 0, -69);
     const model = M4.mul(
-      M4.mul(view, M4.mul(M4.rotX(state.pitch), M4.rotY(state.yaw))),
-      M4.translate(0, -16 + bob, 0)
+      M4.mul(view, M4.mul(M4.rotX(state.pitch + tilt), M4.rotY(state.yaw + sway))),
+      M4.translate(drift, -16 + bob, 0)
     );
     gl.uniformMatrix4fv(uProj, false, proj);
     gl.uniformMatrix4fv(uModel, false, model);
