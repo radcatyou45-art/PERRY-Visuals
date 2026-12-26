@@ -6,7 +6,7 @@ import {
   Gamepad2, CircleCheck, Copy, Check, Send, Zap, Trash2, Server, Wifi
 } from "lucide-react";
 
-const APP_VERSION = pkg.version || "1.3.10";
+const APP_VERSION = pkg.version || "1.3.11";
 
 const navItems = [
   { label: "Главная", icon: Home },

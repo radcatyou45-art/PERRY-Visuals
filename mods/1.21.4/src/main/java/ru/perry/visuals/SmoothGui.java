@@ -178,7 +178,7 @@ public final class SmoothGui {
     public static void drawRound(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {
         int w = x2 - x1, h = y2 - y1;
         if (w <= 0 || h <= 0) return;
-        int c = Math.min(CORNER, Math.min(w / 2, h / 2));
+        int c = Math.max(0, Math.min(r, Math.min(w / 2, h / 2)));
         drawRoundCorner(ctx, x1, y1, x2, y2, c, color);
     }
 
